@@ -306,9 +306,10 @@ jobs:
           cat "$EV/badging.txt"
           grep -q "package: name='${PACKAGE_ID}'" "$EV/badging.txt" || { echo "::error::wrong package id"; FAIL=1; }
           grep -q "versionCode='1'" "$EV/badging.txt" || { echo "::error::wrong versionCode"; FAIL=1; }
-          if ! grep -q "sdkVersion:'34'" "$EV/badging.txt"; then
-            DUMP=$(awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}' "$EV/badging.txt")
-            echo "::error::minSdk is not 34 (or sdkVersion line absent). Full badging:$DUMP"
+          # build-tools 36.x aapt2 печатает minSdkVersion:'N' (раньше sdkVersion:'N') — принимаем оба формата
+          if ! grep -qE "^(minSdkVersion|sdkVersion):'34'" "$EV/badging.txt"; then
+            DUMP=$(grep -E "^(package|sdkVersion|minSdkVersion|targetSdkVersion|native-code|uses-permission|application-label:)" "$EV/badging.txt" | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+            echo "::error::minSdk is not 34. Badging key lines:${DUMP:- empty}"
             MSDK=$(grep -E "minSdkVersion|targetSdkVersion|uses-sdk" "$EV/manifest.txt" | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}' || true)
             echo "::error::manifest sdk lines:${MSDK:- none}"
             FAIL=1

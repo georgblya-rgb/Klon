@@ -347,6 +347,7 @@ jobs:
           cd build/android
           sha256sum "${APK_NAME}" | tee "${APK_NAME}.sha256"
           SHA_FULL="${{ github.sha }}"
+          echo "::notice::APK SHA-256: $(cut -d' ' -f1 "${APK_NAME}.sha256") | size: $(stat -c%s "${APK_NAME}") bytes | artifact: KaskadRacing-technical-android-${SHA_FULL}"
           cat > DOWNLOAD.txt <<EOF
           «Каскад: Ночные заезды» — ТЕХНИЧЕСКАЯ Android-сборка (не финальная игра)
           =========================================================================================

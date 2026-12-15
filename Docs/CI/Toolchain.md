@@ -77,6 +77,22 @@ godot --headless --path . --export-release "Android" build/android/KaskadRacing-
 
 Для локального экспорта нужны настройки редактора (SDK/JDK пути) и keystore — см. разделы выше; секреты локально и в Git не хранятся.
 
+## Статус верификации (этап 1)
+
+- **Зелёный ран**: `49658483101` (коммит `a6b4ad4`), 16/16 шагов, ~2 мин; предыдущий зелёный `49657550317` (`aa543b5`).
+- **APK**: 71 882 758 байт, SHA-256 `e74eaff0ab21d08654951a0bff77d2e1168b57b413b743581302a280b812dedb` (хэш каждой сборки публикуется аннотацией `APK SHA-256:` в ране).
+- **Артефакт**: `KaskadRacing-technical-android-<sha>` (ZIP ≈25.8 MiB, ретеншн 7 дней).
+- Факты из проверок: `minSdkVersion=34`, `targetSdkVersion=36`, package `com.kaskad.nightracing`, `versionCode=1`, ABI только `arm64-v8a`, подпись v2 (ephemeral keytool), `debuggable` не установлен.
+- **Известные предупреждения (не блокируют)**: `actions/checkout@v4`, `actions/cache@v4`, `actions/setup-java@v4`, `actions/upload-artifact@v4` выполняются на принудительном node24 и ругаются на deprecation; миграция на новые majors — техработа при следующем удобном случае (не ломать зелёный пайплайн без нужды).
+
+### История исправлений (полезно при рецидивах)
+
+1. `android-actions/setup-android@v3` (node20) падал на принудительном node24 → заменён на ручную установку закреплённого cmdline-tools.
+2. `--install-android-build-template` отдельно от экспорта висит в редакторе → передаётся только вместе с `--export-release`.
+3. Экспорт требует `rendering/textures/vram_compression/import_etc2_astc=true` в `project.godot`.
+4. В build-tools 36.x `aapt2 dump badging` печатает `minSdkVersion:'N'` (а не старое `sdkVersion:'N'`) — проверки принимают оба формата.
+5. Логи ранов недоступны из рабочей песочницы агента → ошибки дублируются через `::error::`-аннотации (видны через `gh api .../check-runs/{id}/annotations`).
+
 ## Скиллы (AD.2)
 
 Используются `godot-*` скиллы каталога `gamedev-skills/awesome-gamedev-agent-skills` вместо Unity-скиллов:

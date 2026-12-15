@@ -23,7 +23,13 @@ adb install -r out/KaskadRacing-technical.apk
 
 ## Результаты / хэш APK
 
-- (заполняется после зелёного прогона CI: sha256, run id, имя артефакта)
+- **Статус этапа 1: ВЫПОЛНЕНО.** Зелёный прогон CI `49658483101` (коммит `a6b4ad4`, все 16 шагов ✓, ранее зелёный `49657550317` @ `aa543b5`).
+- **APK**: `KaskadRacing-technical.apk`, 71 882 758 байт (~68.5 MiB; в артефакте- ZIP 25.8 MiB — .so хранятся несжатыми и хорошо ужимаются).
+- **SHA-256 APK**: `e74eaff0ab21d08654951a0bff77d2e1168b57b413b743581302a280b812dedb`
+  (каждая пересборка даёт новый хэш — актуальный публикуется аннотацией `APK SHA-256:` в том же ране).
+- **Артефакт**: `KaskadRacing-technical-android-a6b4ad4cdce435ee5b9b3a4be1f5e277b68fe8bf` (ZIP 27 062 372 байт, хранение 7 дней).
+- **Проверки в ране**: apksigner (v2) ✓; badging: package `com.kaskad.nightracing`, `versionCode='1'`, `minSdkVersion:'34'`, `targetSdkVersion:'36'`, `native-code: 'arm64-v8a'`; в манифесте `minSdkVersion=34`; нативные .so только `lib/arm64-v8a/`; `debuggable` не установлен (release); smoke-сцен 300 кадров без ERROR; GDScript-тесты 5/5.
+- **Скачивание**: Actions → ран `49658483101` → Artifacts → `KaskadRacing-technical-android-a6b4ad4…` → `sha256sum -c` → `adb install -r` (подробно: `Docs/CI/Toolchain.md` и `DOWNLOAD.txt` в артефакте).
 
 ## Следующая задача
 

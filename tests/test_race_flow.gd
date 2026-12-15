@@ -1,0 +1,179 @@
+extends SceneTree
+## Тест потока гонки (вертикальный срез): сборка сцены, гейт энергии,
+## отсчёт → RACING, резерв подтверждён, движение игрока по тормозам/газу,
+## продвижение соперников по сплайну, HUD, финиш с наградой,
+## экран нехватки энергии с disabled-кнопкой рекламы (AB.4).
+## Запуск: godot --headless --path . --script res://tests/test_race_flow.gd
+
+const RACE_SCENE := "res://scenes/race/race.tscn"
+
+var passed: int = 0
+var failed: int = 0
+var prof: Node = null
+
+
+func _initialize() -> void:
+	prof = _ensure_profile()
+	for t: String in [
+		"test_race_builds_and_counts_down",
+		"test_player_drives_and_rivals_progress",
+		"test_finish_grants_reward",
+		"test_shortage_shows_disabled_ads_button",
+	]:
+		var result: Variant = await call(t)
+		if result == true:
+			passed += 1
+			print("PASS ", t)
+		else:
+			failed += 1
+			push_error("FAIL " + t)
+	print("Results: %d passed, %d failed" % [passed, failed])
+	quit(1 if failed > 0 else 0)
+
+
+func _ensure_profile() -> Node:
+	var p := root.get_node_or_null("Profile")
+	if p == null:
+		var script := load("res://scripts/profile.gd") as Script
+		p = script.new()
+		p.name = "Profile"
+		p.save_path = "user://t_race_profile.json"
+		p.delete_save_files()
+		root.add_child(p)
+	return p
+
+
+func _spawn_race() -> Node:
+	var packed := load(RACE_SCENE) as PackedScene
+	if packed == null:
+		return null
+	var race := packed.instantiate()
+	root.add_child(race)
+	return race
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func test_race_builds_and_counts_down() -> bool:
+	prof.reset_profile()
+	var race := _spawn_race()
+	if race == null:
+		print("  race scene failed to load")
+		return false
+	var ok := true
+	# Энергия зарезервирована (12-2=10), фаза отсчёта.
+	ok = ok and int(prof.energy) == 10
+	ok = ok and int(race.phase) == 1  # Phase.COUNTDOWN
+	ok = ok and race.track != null and race.player != null and race.hud != null
+	ok = ok and race.rivals.size() == 3 and race.traffic.size() == 5
+	# Отсчёт завершается → RACING, резерв подтверждён.
+	var waited := 0
+	while int(race.phase) == 1 and waited < 500:
+		await physics_frame
+		waited += 1
+	ok = ok and int(race.phase) == 2  # Phase.RACING
+	ok = ok and str(prof.get("_pending_start_id", "")) == ""
+	# Игрок стоит на дороге (не провалился).
+	ok = ok and race.player.global_position.y > -0.1 and race.player.global_position.y < 0.6
+	if not ok:
+		print("  build/countdown failed: phase=", race.phase, " energy=", prof.energy, " waited=", waited)
+	race.free()
+	await _frames(5)
+	return ok
+
+
+func test_player_drives_and_rivals_progress() -> bool:
+	prof.reset_profile()
+	var race := _spawn_race()
+	if race == null:
+		return false
+	var ok := true
+	var waited := 0
+	while int(race.phase) == 1 and waited < 500:
+		await physics_frame
+		waited += 1
+	ok = ok and int(race.phase) == 2
+
+	var rival0: AiCar = race.rivals[0]
+	var rival_start: int = rival0.sample_idx
+	var player_start: int = race.player.sample_idx
+
+	# Полный газ 4 секунды: машина едет, скорость растёт, стоит на колёса.
+	race.player.input_override = {"throttle": 1.0}
+	await _frames(240)
+	var speed: float = race.player.speed_ms()
+	ok = ok and speed > 8.0
+	ok = ok and race.player.global_position.y > -0.1 and race.player.global_position.y < 0.6
+	ok = ok and race.hud.speed_label.text != "0"
+	ok = ok and race.hud.thrust.value > 0.5
+
+	# Соперник едет по сплайну: прогресс заметно вырос (окно не залипло).
+	await _frames(300)
+	var advanced: int = (rival0.sample_idx - rival_start + 480) % 480
+	ok = ok and advanced > 15
+	# HUD обновляется: сектор/круг/позиция непустые.
+	ok = ok and race.hud.sector_label.text.begins_with("СЕКТОР")
+	ok = ok and race.hud.lap_label.text.begins_with("КРУГ")
+	ok = ok and race.hud.pos_label.text.begins_with("ПОЗ")
+	if not ok:
+		print("  drive failed: speed=", speed, " advanced=", advanced, " hudSpeed=", race.hud.speed_label.text)
+	race.player.input_override = {}
+	race.free()
+	await _frames(5)
+	return ok
+
+
+func test_finish_grants_reward() -> bool:
+	prof.reset_profile()
+	var cash_before := int(prof.cash)
+	var races_before := int(prof.races_played)
+	var race := _spawn_race()
+	if race == null:
+		return false
+	var ok := true
+	var waited := 0
+	while int(race.phase) == 1 and waited < 500:
+		await physics_frame
+		waited += 1
+	ok = ok and int(race.phase) == 2
+	# Тот же код, что и при реальном финише.
+	race.debug_finish_race()
+	await _frames(10)
+	ok = ok and int(race.phase) == 3  # Phase.FINISHED
+	ok = ok and race.hud.result_panel.visible
+	ok = ok and int(prof.cash) > cash_before
+	ok = ok and int(prof.races_played) == races_before + 1
+	ok = ok and int(prof.energy) == 10
+	if not ok:
+		print("  finish failed: phase=", race.phase, " cash=", prof.cash, " visible=", race.hud.result_panel.visible)
+	race.free()
+	await _frames(5)
+	return ok
+
+
+func test_shortage_shows_disabled_ads_button() -> bool:
+	prof.reset_profile()
+	prof.energy = 0
+	prof.next_regen_at = 0
+	var race := _spawn_race()
+	if race == null:
+		return false
+	var ok := true
+	ok = ok and int(race.phase) == 0  # Phase.BLOCKED
+	ok = ok and race.hud.shortage_panel.visible
+	var ads: Button = race.hud.ads_button_shortage
+	ok = ok and ads != null and ads.disabled
+	ok = ok and ads.text.contains("Восстановить за рекламу")
+	ok = ok and int(prof.energy) == 0  # старт не списал энергию
+	# Тап по disabled-кнопке ничего не меняет (AB.4 QA): состояние не изменилось.
+	ads.pressed.emit()  # even a stray signal call must not grant anything
+	ok = ok and int(prof.energy) == 0
+	if not ok:
+		print("  shortage failed: phase=", race.phase, " visible=", race.hud.shortage_panel.visible)
+	race.free()
+	await _frames(5)
+	prof.reset_profile()
+	return ok

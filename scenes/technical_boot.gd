@@ -1,13 +1,17 @@
 extends Node3D
-## Техническая сцена-маркер первой сборки (этап 1 по AD).
-## Доказывает, что APK собирается, запускается и рисует сцену.
-## Это НЕ игровая логика и НЕ финальная игра.
+## Техническая сцена-маркер первой сборки (этап 1 по AD) + точка входа в
+## вертикальный срез (этап 2): меню гонки, панель энергии с отключённой
+## кнопкой «Восстановить за рекламу» (AB.4/AA.5 — без обработчика и сети).
 
 @onready var marker: MeshInstance3D = $Marker
 @onready var fps_label: Label = $UI/FpsLabel
 @onready var info_label: Label = $UI/InfoLabel
+@onready var race_button: Button = $UI/RaceButton
+@onready var reset_button: Button = $UI/ResetButton
+@onready var energy_label: Label = $UI/EnergyLabel
 
 var _elapsed: float = 0.0
+var _energy_tick: float = 0.0
 
 
 func _ready() -> void:
@@ -17,9 +21,39 @@ func _ready() -> void:
 		"«Каскад: Ночные заезды» · v%s · Godot %s.%s.%s\n" % [version, v.major, v.minor, v.patch]
 		+ "Android APK · minSdk 34 · arm64-v8a · ТЕХНИЧЕСКАЯ СБОРКА (не финальная игра)"
 	)
+	race_button.pressed.connect(_on_race_pressed)
+	reset_button.pressed.connect(_on_reset_pressed)
+	_refresh_energy()
+
+
+func _on_race_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/race/race.tscn")
+
+
+func _on_reset_pressed() -> void:
+	Profile.reset_profile()
+	_refresh_energy()
+
+
+func _refresh_energy() -> void:
+	var before := Profile.energy
+	Profile.catch_up_regen(Profile.now())
+	if Profile.energy != before:
+		Profile.save_now()
+	var nxt := Profile.seconds_to_next()
+	if nxt > 0:
+		energy_label.text = "ЭНЕРГИЯ %d/%d · +1 через %d:%02d" % [
+			Profile.energy, Profile.ENERGY_CAP, nxt / 60, nxt % 60
+		]
+	else:
+		energy_label.text = "ЭНЕРГИЯ %d/%d" % [Profile.energy, Profile.ENERGY_CAP]
 
 
 func _process(delta: float) -> void:
 	_elapsed += delta
 	marker.rotation.y = _elapsed * 0.8
 	fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+	_energy_tick += delta
+	if _energy_tick >= 1.0:
+		_energy_tick = 0.0
+		_refresh_energy()

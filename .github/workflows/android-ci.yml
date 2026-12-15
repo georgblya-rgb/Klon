@@ -222,6 +222,61 @@ jobs:
           fi
           cat build/android/evidence/tests.log
 
+      # --- Тесты вертикального среза (этап 2): профиль/AB.3, трасса, поток гонки, шейдеры ---
+      - name: Stage-2 tests (profile, track, race flow, shaders)
+        run: |
+          set -euo pipefail
+          FAILED=0
+          for T in test_profile test_track test_race_flow compile_shaders; do
+            echo "===== $T ====="
+            if ! "$HOME/godot-bin/godot" --headless --path . --script "res://tests/${T}.gd" \
+                > "build/android/evidence/${T}.log" 2>&1; then
+              echo "::error::${T} failed:"
+              echo "::error::$(tail -n 40 "build/android/evidence/${T}.log" | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
+              FAILED=1
+            fi
+            cat "build/android/evidence/${T}.log"
+            if grep -qE "SCRIPT ERROR|^ERROR:" "build/android/evidence/${T}.log"; then
+              echo "::error::Runtime errors in ${T}.log"
+              FAILED=1
+            fi
+          done
+          if [ "$FAILED" -ne 0 ]; then
+            echo "::error::Stage-2 tests FAILED"
+            exit 1
+          fi
+          echo "Stage-2 tests PASSED"
+
+      # --- Smoke гонки: тяжёлый сценарий (мокрый асфальт/свет/трафик) без ошибок ---
+      - name: Smoke test (race scene runs clean)
+        run: |
+          set -euo pipefail
+          if ! "$HOME/godot-bin/godot" --headless --path . --quit-after 400 \
+              res://scenes/race/race.tscn > build/android/evidence/smoke_race.log 2>&1; then
+            echo "::error::Race smoke exited non-zero:"
+            echo "::error::$(tail -n 40 build/android/evidence/smoke_race.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
+            exit 1
+          fi
+          if grep -nE "SCRIPT ERROR|^ERROR:" build/android/evidence/smoke_race.log; then
+            ERRS=$(grep -nE "SCRIPT ERROR|^ERROR:" build/android/evidence/smoke_race.log | head -n 20 | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+            echo "::error::Runtime errors in race smoke log:$ERRS"
+            exit 1
+          fi
+          echo "Race smoke clean"
+
+      # --- Регрессионная проба кадрового бюджета (не аппаратный замер AA.2!) ---
+      - name: Frame budget probe (script+physics regression)
+        run: |
+          set -euo pipefail
+          if ! "$HOME/godot-bin/godot" --headless --path . --script res://tests/frame_probe.gd \
+              > build/android/evidence/frame_probe.log 2>&1; then
+            echo "::error::frame_probe failed:"
+            echo "::error::$(tail -n 30 build/android/evidence/frame_probe.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
+            exit 1
+          fi
+          grep -E "^FRAME " build/android/evidence/frame_probe.log || true
+          echo "::notice::$(grep -E '^FRAME ' build/android/evidence/frame_probe.log | tail -n 1)"
+
       # --- Подпись: ephemeral-ключ через keytool JDK (AC.2: ключ не в Git, не в чате) ---
       - name: Generate ephemeral CI keystore (keytool, not committed)
         run: |
@@ -334,6 +389,27 @@ jobs:
             echo "debuggable: not set (release build, OK)"
           fi
 
+          echo "== no advertising (AA.5/AB.4) =="
+          if grep -qiE "AD_ID|com\.google\.android\.gms|admob|advertising|inmobi|applovin|ironsource" \
+              "$EV/badging.txt" "$EV/manifest.txt"; then
+            echo "::error::Advertising identifiers/SDK found in APK manifest or badging"
+            FAIL=1
+          else
+            echo "no ad identifiers in badging/manifest (OK)"
+          fi
+          if grep -riE "admob|play-services-ads|ironsource|applovin|facebook\.ads|unity3d\.ads" \
+              --include="*.gd" --include="*.cfg" --include="*.tscn" --include="*.gdshader" .; then
+            echo "::error::Ad SDK references found in project sources"
+            FAIL=1
+          else
+            echo "no ad SDK references in sources (OK)"
+          fi
+          if grep -qE "uses-permission: name='android\.permission\.INTERNET'" "$EV/badging.txt"; then
+            echo "::warning::INTERNET permission present — verify it is not used for ad requests"
+          else
+            echo "no INTERNET permission (OK: offline by construction)"
+          fi
+
           if [ "$FAIL" -ne 0 ]; then
             echo "::error::Verification FAILED (see messages above)"
             exit 1
@@ -378,7 +454,7 @@ jobs:
             echo "- **SHA-256**: \`$(cut -d' ' -f1 "${APK_NAME}.sha256")\`"
             echo "- **Скачивание**: Actions -> этот запуск -> Artifacts -> \`KaskadRacing-technical-android-${SHA_FULL}\` -> Download artifact -> \`sha256sum -c\` -> \`adb install -r\`"
             echo ""
-            echo "_Это техническая сборка со сценой-маркером, а не готовая игра (этап 1 по AD)._"
+            echo "_Это техническая сборка: сцена-маркер + вертикальный срез (одна гонка). Не финальная игра._"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact

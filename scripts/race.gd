@@ -1,0 +1,305 @@
+extends Node3D
+## Контроллер вертикального среза: одна полноценная гонка на тяжёлом ночном
+## материале (мокрый асфальт, свет, трафик, нитро). Фазы RaceFlow:
+## BLOCKED (нет энергии) → COUNTDOWN → RACING → FINISHED.
+## Старт гонки резервирует энергию (Profile.begin/confirm/cancel — журнал AB.3),
+## финиш выдаёт награды (Cash + гарантированные чертежи AA.4) и открывает экран результата.
+
+enum Phase { BLOCKED, COUNTDOWN, RACING, FINISHED }
+
+const LAPS := 3
+const RIVAL_COUNT := 3
+const TRAFFIC_COUNT := 5
+const RACE_SCENE := "res://scenes/race/race.tscn"
+const MENU_SCENE := "res://scenes/technical_boot.tscn"
+
+var phase: Phase = Phase.BLOCKED
+var track: Track
+var prof: ProfileService
+var player: PlayerCar
+var rivals: Array[AiCar] = []
+var traffic: Array[AiCar] = []
+var cam: ChaseCam
+var hud: RaceHud
+
+var race_time_s: float = 0.0
+var _lap_started_s: float = 0.0
+var _best_lap_ms: int = 0
+var _countdown_s: float = 0.0
+var _start_confirmed: bool = false
+var _rank: int = 1
+var _hud_tick: float = 0.0
+var _energy_tick: float = 0.0
+var _player_flags := {"drift": false, "nitro": false}
+
+
+func _ready() -> void:
+	# Автолоад Profile есть в обычном запуске; в --script-тестах может отсутствовать.
+	prof = root.get_node_or_null("Profile") as ProfileService
+	if prof == null:
+		prof = load("res://scripts/profile.gd").new() as ProfileService
+		prof.name = "Profile"
+		root.add_child(prof)
+	_build_environment()
+	track = Track.new()
+	track.name = "Track"
+	add_child(track)
+
+	_spawn_cars()
+
+	cam = ChaseCam.new()
+	cam.name = "ChaseCam"
+	add_child(cam)
+	cam.set_target(player)
+
+	var layer := CanvasLayer.new()
+	layer.name = "HUDLayer"
+	add_child(layer)
+	hud = RaceHud.new()
+	hud.name = "Hud"
+	layer.add_child(hud)
+	hud.restart_requested.connect(_on_restart_requested)
+	hud.retry_requested.connect(_on_retry)
+	hud.menu_requested.connect(_on_menu)
+	hud.shortage_close_requested.connect(_on_menu)
+
+	player.lap_changed.connect(_on_player_lap)
+	player.finished.connect(_on_player_finished)
+	player.flags_changed.connect(_on_flags_changed)
+
+	# Гейт энергии: без зарезервированной стоимости — старт невозможен (AB.3/AA.5).
+	var res: Dictionary = prof.begin_race_start()
+	if bool(res.get("ok", false)):
+		phase = Phase.COUNTDOWN
+		_countdown_s = 3.4
+		hud.show_countdown("3")
+	else:
+		phase = Phase.BLOCKED
+		hud.show_shortage(
+			int(res.get("have", 0)),
+			prof.RACE_COST,
+			prof.seconds_to_next()
+		)
+	_refresh_energy_label()
+
+
+func _exit_tree() -> void:
+	# Отмена до подтверждения (выход в меню во время отсчёта) — возврат резерва.
+	if not _start_confirmed and prof != null:
+		prof.cancel_race_start()
+
+
+func _build_environment() -> void:
+	var we := WorldEnvironment.new()
+	we.name = "WorldEnvironment"
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.012, 0.018, 0.035)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.32, 0.4, 0.52)
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.05, 0.07, 0.1)
+	env.fog_density = 0.004
+	we.environment = env
+	add_child(we)
+
+	# Тусклый лунный источник без теней (бюджет mobile; контакт-тени — дальше по AA.3).
+	var moon := DirectionalLight3D.new()
+	moon.name = "Moon"
+	moon.rotation_degrees = Vector3(-52, 40, 0)
+	moon.light_color = Color(0.55, 0.66, 0.85)
+	moon.light_energy = 0.35
+	moon.shadow_enabled = false
+	add_child(moon)
+
+
+func _spawn_cars() -> void:
+	player = PlayerCar.new()
+	player.name = "PlayerCar"
+	add_child(player)
+	player.setup_car(track, "player", Color(0.12, 0.55, 0.9), true)
+	var g: Dictionary = track.grid_transform(2, 0.0)
+	player.reset_for_grid(g["pos"], g["yaw"], int(g["idx"]))
+
+	var rival_paints: Array[Color] = [
+		Color(0.85, 0.18, 0.22),
+		Color(0.95, 0.65, 0.12),
+		Color(0.2, 0.75, 0.6),
+	]
+	var rival_lanes: Array[float] = [0.0, 2.4, -2.4]
+	var rival_speeds: Array[float] = [38.0, 40.0, 41.5]
+	var n := track.sample_count()
+	for i in RIVAL_COUNT:
+		var car := AiCar.new()
+		car.name = "Rival%d" % i
+		add_child(car)
+		car.setup_ai(track, "rival%d" % i, rival_paints[i], AiCar.Role.RIVAL, rival_speeds[i], rival_lanes[i])
+		var idx: int = (n - 6 - i * 5) % n
+		var rg: Dictionary = track.grid_transform(idx, rival_lanes[i])
+		car.reset_for_grid(rg["pos"], rg["yaw"], int(rg["idx"]))
+		rivals.append(car)
+
+	for i in TRAFFIC_COUNT:
+		var tcar := AiCar.new()
+		tcar.name = "Traffic%d" % i
+		add_child(tcar)
+		var shade := 0.35 + 0.12 * float(i % 4)
+		tcar.setup_ai(
+			track, "traffic%d" % i,
+			Color(shade, shade, shade * 1.08),
+			AiCar.Role.TRAFFIC, 14.0 + float(i % 3) * 2.0, 3.1
+		)
+		var tidx: int = (30 + i * 34) % n
+		var tg: Dictionary = track.grid_transform(tidx, 3.1)
+		tcar.reset_for_grid(tg["pos"], tg["yaw"], int(tg["idx"]))
+		traffic.append(tcar)
+
+
+func _physics_process(dt: float) -> void:
+	match phase:
+		Phase.BLOCKED:
+			return
+		Phase.COUNTDOWN:
+			_countdown_s -= dt
+			var shown := int(ceil(_countdown_s - 0.4))
+			if shown >= 1:
+				hud.show_countdown(str(shown))
+			else:
+				hud.show_countdown("ПУСК!")
+			if _countdown_s <= 0.0:
+				_start_confirmed = true
+				prof.confirm_race_start()
+				hud.hide_countdown()
+				phase = Phase.RACING
+				race_time_s = 0.0
+				_lap_started_s = 0.0
+		Phase.RACING:
+			race_time_s += dt
+			_check_finish()
+			_update_positions()
+			_check_lap_times()
+		Phase.FINISHED:
+			pass
+
+	_update_hud(dt)
+
+
+func _check_finish() -> void:
+	if player.lap >= LAPS and not player.finished_flag:
+		player.mark_finished()
+
+
+func _on_player_finished() -> void:
+	if phase != Phase.RACING:
+		return
+	phase = Phase.FINISHED
+	_update_positions()
+	var time_ms := int(race_time_s * 1000.0)
+	var reward: Dictionary = prof.grant_race_rewards(_rank, _best_lap_ms)
+	hud.show_result(_rank, RIVAL_COUNT + 1, time_ms, _best_lap_ms, reward)
+	hud.set_energy(prof.energy, prof.ENERGY_CAP, prof.seconds_to_next())
+
+
+func _on_player_lap(lap: int) -> void:
+	if phase != Phase.RACING:
+		return
+	var lap_ms := int((race_time_s - _lap_started_s) * 1000.0)
+	_lap_started_s = race_time_s
+	if lap_ms > 0 and (_best_lap_ms == 0 or lap_ms < _best_lap_ms):
+		_best_lap_ms = lap_ms
+	if lap >= LAPS:
+		player.mark_finished()
+
+
+func _check_lap_times() -> void:
+	pass  # время круга обновляется в _on_player_lap
+
+
+func _on_flags_changed(drift: bool, nitro: bool) -> void:
+	_player_flags["drift"] = drift
+	_player_flags["nitro"] = nitro
+	hud.set_flags(drift, nitro)
+
+
+func _update_positions() -> void:
+	var best := player.race_progress()
+	_rank = 1
+	for r in rivals:
+		if r.race_progress() > best:
+			_rank += 1
+
+
+func _update_hud(dt: float) -> void:
+	if hud == null:
+		return
+	hud.set_speed(player.speed_kmh())
+	var throttle: float = player.last_throttle
+	if player.nitro_active:
+		throttle = 1.0
+	hud.set_thrust(throttle, player.nitro_active)
+
+	_hud_tick -= dt
+	if _hud_tick <= 0.0:
+		_hud_tick = 0.2
+		var info: Dictionary = track.next_sector_info(player.sample_idx)
+		hud.set_sector(int(info["sector"]), str(info["turn"]))
+		hud.set_lap(player.lap + 1, LAPS)
+		hud.set_position(_rank, RIVAL_COUNT + 1)
+		hud.set_time_ms(int(race_time_s * 1000.0))
+
+	_energy_tick -= dt
+	if _energy_tick <= 0.0:
+		_energy_tick = 1.0
+		_refresh_energy_label()
+
+
+func _refresh_energy_label() -> void:
+	var before := prof.energy
+	prof.catch_up_regen(prof.now())
+	if prof.energy != before:
+		prof.save_now()
+	hud.set_energy(prof.energy, prof.ENERGY_CAP, prof.seconds_to_next())
+
+
+# --- Действия UI ------------------------------------------------------------
+
+func _on_restart_requested() -> void:
+	# Mid-track restart: последний якорь, без засчёта промежуточного финиша.
+	player.respawn_at_anchor()
+	cam.hard_cut()
+
+
+func _on_retry() -> void:
+	get_tree().change_scene_to_file(RACE_SCENE)
+
+
+func _on_menu() -> void:
+	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+# --- Тестовые хуки (headless CI) -------------------------------------------
+
+## Достраивает гонку до финиша тем же кодом, что и обычный проход.
+func debug_finish_race() -> void:
+	if phase == Phase.COUNTDOWN:
+		_start_confirmed = true
+		prof.confirm_race_start()
+		hud.hide_countdown()
+		phase = Phase.RACING
+	if phase != Phase.RACING:
+		return
+	player.lap = LAPS
+	_check_finish()
+
+
+func get_state() -> Dictionary:
+	return {
+		"phase": phase,
+		"rank": _rank,
+		"raceTime": race_time_s,
+		"playerLap": player.lap,
+		"playerProgress": player.race_progress(),
+		"energy": prof.energy,
+	}

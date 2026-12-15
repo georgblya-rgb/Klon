@@ -9,6 +9,8 @@ var failed: int = 0
 func _initialize() -> void:
 	var track := load("res://scripts/track.gd").new() as Track
 	root.add_child(track)
+	# _ready (построение трассы) отложен до первого кадра в SceneTree-скрипте.
+	await physics_frame
 	for t: String in [
 		"test_samples_baked",
 		"test_nearest_sample_window",

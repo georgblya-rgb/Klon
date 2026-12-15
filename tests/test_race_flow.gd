@@ -13,7 +13,7 @@ var prof: Node = null
 
 
 func _initialize() -> void:
-	prof = _ensure_profile()
+	prof = await _ensure_profile()
 	for t: String in [
 		"test_race_builds_and_counts_down",
 		"test_player_drives_and_rivals_progress",
@@ -40,6 +40,8 @@ func _ensure_profile() -> Node:
 		p.save_path = "user://t_race_profile.json"
 		p.delete_save_files()
 		root.add_child(p)
+	# _ready (load/catch-up) отложен до первого кадра в SceneTree-скрипте.
+	await process_frame
 	return p
 
 
@@ -49,6 +51,8 @@ func _spawn_race() -> Node:
 		return null
 	var race := packed.instantiate()
 	root.add_child(race)
+	# Гонка строится в _ready — ждём кадр, иначе фаза/энергия ещё не выставлены.
+	await physics_frame
 	return race
 
 
@@ -59,7 +63,7 @@ func _frames(n: int) -> void:
 
 func test_race_builds_and_counts_down() -> bool:
 	prof.reset_profile()
-	var race := _spawn_race()
+	var race := await _spawn_race()
 	if race == null:
 		print("  race scene failed to load")
 		return false
@@ -75,7 +79,7 @@ func test_race_builds_and_counts_down() -> bool:
 		await physics_frame
 		waited += 1
 	ok = ok and int(race.phase) == 2  # Phase.RACING
-	ok = ok and str(prof.get("_pending_start_id", "")) == ""
+	ok = ok and str(prof.get("_pending_start_id")) == ""
 	# Игрок стоит на дороге (не провалился).
 	ok = ok and race.player.global_position.y > -0.1 and race.player.global_position.y < 0.6
 	if not ok:
@@ -87,7 +91,7 @@ func test_race_builds_and_counts_down() -> bool:
 
 func test_player_drives_and_rivals_progress() -> bool:
 	prof.reset_profile()
-	var race := _spawn_race()
+	var race := await _spawn_race()
 	if race == null:
 		return false
 	var ok := true
@@ -130,7 +134,7 @@ func test_finish_grants_reward() -> bool:
 	prof.reset_profile()
 	var cash_before := int(prof.cash)
 	var races_before := int(prof.races_played)
-	var race := _spawn_race()
+	var race := await _spawn_race()
 	if race == null:
 		return false
 	var ok := true
@@ -158,7 +162,7 @@ func test_shortage_shows_disabled_ads_button() -> bool:
 	prof.reset_profile()
 	prof.energy = 0
 	prof.next_regen_at = 0
-	var race := _spawn_race()
+	var race := await _spawn_race()
 	if race == null:
 		return false
 	var ok := true

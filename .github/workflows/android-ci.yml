@@ -231,7 +231,9 @@ jobs:
             echo "===== $T ====="
             if ! "$HOME/godot-bin/godot" --headless --path . --script "res://tests/${T}.gd" \
                 > "build/android/evidence/${T}.log" 2>&1; then
-              echo "::error::${T} failed:"
+              echo "::error::${T} failed (head):"
+              echo "::error::$(head -n 30 "build/android/evidence/${T}.log" | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
+              echo "::error::${T} failed (tail):"
               echo "::error::$(tail -n 40 "build/android/evidence/${T}.log" | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
               FAILED=1
             fi

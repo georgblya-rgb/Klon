@@ -32,6 +32,7 @@
 | 12 | `unity-build-size` | Установлен | Справочно: размер APK держим через Godot export-настройки; Unity-примеры адаптировать |
 | 13 | `android-profiler` | Установлен из `github.com/android/skills` | Этап 2+: замеры на реальном устройстве (CPU/GPU/кадры, heap) |
 | 14 | `perfetto-trace-analysis` | **Отдельного скилла в `android/skills` нет** (поиск по репо пуст): содержимое входит в `android-profiler` — `workflows/perfetto-trace-recording/`, `references/perfetto/` | Этап 2+: запись и анализ Perfetto-трейсов для отчёта по 90+ FPS / UNVERIFIED |
+| 15 | `ponytail` | Установлен из `github.com/DietrichGebert/ponytail` (MIT) → `.agents/skills/ponytail/SKILL.md` | Режим «ленивого senior» на весь проект: минимальный полный диф, без незапрошенной гибкости, корень причины бага, тест на нетривиальную логику, в конце ответа — что пропущено и какие риски. Запреты скилла (валидация, обработка ошибок, доступность, калибровка железа) не сокращаются |
 
 ## Что уже применено (следование скиллам)
 

@@ -19,6 +19,7 @@ func _initialize() -> void:
 		return
 	var race := packed.instantiate()
 	root.add_child(race)
+	await physics_frame  # _ready сцены и автолоады откладываются до первого кадра
 	# Профиль обязан существовать после сборки сцены (автолоад или созданный сценой).
 	var prof := root.get_node_or_null("Profile")
 	if prof == null:

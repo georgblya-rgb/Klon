@@ -126,10 +126,12 @@ func test_reserve_idempotent_and_refund_on_load() -> bool:
 	var res: Dictionary = p.begin_race_start("refund-1")
 	ok = ok and bool(res.get("ok", false)) and p.energy == 10
 	# «Крэш» до confirm: загрузка того же файла возвращает резерв (AB.3).
+	# _ready в SceneTree-скрипте отложен до первого кадра — грузим явно.
 	var p2 := load("res://scripts/profile.gd").new() as ProfileService
 	p2.save_path = path
 	root.add_child(p2)
-	ok = ok and p2.energy == 12 and str(p2.get("_pending_start_id", "")) == ""
+	p2.load_now()
+	ok = ok and p2.energy == 12 and p2._pending_start_id == ""
 	# Выход до старта возвращает зарезервированное: cancel.
 	p2.begin_race_start("refund-2")
 	ok = ok and p2.energy == 10
@@ -210,6 +212,7 @@ func test_save_roundtrip_and_backup() -> bool:
 	var p2 := load("res://scripts/profile.gd").new() as ProfileService
 	p2.save_path = path
 	root.add_child(p2)
+	p2.load_now()
 	# Основной файл порчен → .bak (ПЕРВЫЙ сейв: best=12345, cash=777).
 	ok = ok and p2.best_lap_ms == 12345 and p2.cash == 777
 	# Отказ сейва новее билда: version 999 → не применяется, берётся .bak.
@@ -219,6 +222,7 @@ func test_save_roundtrip_and_backup() -> bool:
 	var p3 := load("res://scripts/profile.gd").new() as ProfileService
 	p3.save_path = path
 	root.add_child(p3)
+	p3.load_now()
 	# version 999 > SAVE_VERSION → отказ, берётся .bak (12345).
 	ok = ok and p3.best_lap_ms == 12345
 	if not ok:

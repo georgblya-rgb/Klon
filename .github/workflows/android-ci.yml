@@ -238,23 +238,10 @@ jobs:
             }
           echo "KASKAD_KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
 
-      # --- Gradle-шаблон Android (нужен для min_sdk в манифесте; см. Docs/CI/Toolchain.md) ---
-      - name: Install Android build template
-        run: |
-          set -euo pipefail
-          # Предустановка gradle-шаблона: экспорт сам умеет ставить его, но так мы
-          # гарантированно получим исполняемый gradlew (права из zip).
-          if ! "$HOME/godot-bin/godot" --headless --path . --install-android-build-template \
-              > build_template.log 2>&1; then
-            echo "::warning::Pre-install of Android build template failed; export will set it up"
-            tail -n 50 build_template.log
-          fi
-          if [ -d "android/build" ]; then
-            chmod +x android/build/gradlew 2>/dev/null || true
-            ls -la android/build | head -30
-          fi
-
       # --- Экспорт APK: Gradle, arm64-v8a, minSdk 34, release-подпись ---
+      # --install-android-build-template ТОЛЬКО вместе с --export-release (см. main.cpp:
+      # "Used in conjunction with --export-release"; отдельный запуск висит в редакторе —
+      # это было причиной зависшего шага предустановки в ране 49647464284).
       - name: Export APK
         run: |
           set -euo pipefail
@@ -265,7 +252,8 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/kaskad-ci.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER="kaskad-ci"
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="$KASKAD_KS_PASS"
-          if ! "$HOME/godot-bin/godot" --headless --path . --export-release "Android" \
+          if ! "$HOME/godot-bin/godot" --headless --path . \
+              --install-android-build-template --export-release "Android" \
               "build/android/${APK_NAME}" > build/android/evidence/export.log 2>&1; then
             echo "::error::Export failed. Last lines:"
             echo "::error::$(tail -n 80 build/android/evidence/export.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"

@@ -1,0 +1,88 @@
+name: Technical Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [arena/176f7d1a-klon]
+    paths:
+      - '.github/workflows/**'
+      - 'Assets/Editor/Build/**'
+      - 'Docs/CI/**'
+permissions:
+  contents: read
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Preflight
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$UNITY_LICENSE" && test -n "$UNITY_EMAIL" && test -n "$UNITY_PASSWORD" || { echo '::error::Unity Personal activation secrets missing; see Docs/CI/Toolchain.md'; exit 1; }
+          git lfs fsck
+          test -f ProjectSettings/ProjectVersion.txt
+          if test -f Assets/Scenes/00_Boot.unity; then echo 'Boot scene present'; else echo '::warning::Boot scene absent: empty technical scene will be built'; fi
+          if ! test -f Packages/packages-lock.json; then echo '::warning::Unity package lock missing; dependency reproducibility is unverified'; fi
+      - name: EditMode tests
+        uses: game-ci/unity-test-runner@v4
+        with:
+          testMode: EditMode
+          artifactsPath: test-results/editmode
+          githubToken: ''
+      - name: PlayMode tests
+        uses: game-ci/unity-test-runner@v4
+        with:
+          testMode: PlayMode
+          artifactsPath: test-results/playmode
+          githubToken: ''
+      - name: Build technical APK
+        uses: game-ci/unity-builder@v4
+        with:
+          targetPlatform: Android
+          buildMethod: Build.AndroidCI.BuildApk
+          versioning: None
+      - name: Verify signature, manifest and ABI
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=build/Android/KaskadRacing.apk
+          test -s "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -1)
+          aapt="$ANDROID_HOME/build-tools/$tools/aapt"
+          signer="$ANDROID_HOME/build-tools/$tools/apksigner"
+          test -x "$aapt" && test -x "$signer"
+          "$signer" verify --verbose --print-certs "$apk"
+          "$aapt" dump badging "$apk" | tee /tmp/badging.txt
+          grep -qx "sdkVersion:'34'" /tmp/badging.txt
+          grep -qx "native-code: 'arm64-v8a'" /tmp/badging.txt
+          ! grep -q '^application-debuggable' /tmp/badging.txt
+          unzip -Z1 "$apk" | grep -q '^lib/arm64-v8a/libil2cpp\.so$'
+          mkdir -p delivery
+          name="KaskadRacing-android-0.1.0-${GITHUB_SHA::12}.apk"
+          cp "$apk" "delivery/$name"
+          (cd delivery && sha256sum "$name" > "$name.sha256")
+      - name: Upload APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: KaskadRacing-technical-android-${{ github.sha }}
+          path: delivery/
+          if-no-files-found: error
+          retention-days: 3
+      - name: Upload test XML
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-results-${{ github.sha }}
+          path: test-results/**/*.xml
+          if-no-files-found: warn
+          retention-days: 3

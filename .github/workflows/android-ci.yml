@@ -1,6 +1,8 @@
 # Техническая Android-сборка «Каскад: Ночные заезды» (Godot 4.8, AC/AD fallback).
 # Движок и инструменты закреплены (pinned) — см. Docs/CI/Toolchain.md.
 # Сборка бесплатная: публичный репозиторий, стандартный ubuntu-latest runner, без платных функций (AC.3).
+# Диагностика: логи ранов недоступны агенту из песочницы, поэтому ошибки дублируются
+# workflow-annotation "::error::" (видны через GitHub API annotations).
 name: Technical Android APK (Godot)
 
 on:
@@ -18,6 +20,7 @@ permissions:
 env:
   GODOT_VERSION: "4.8-stable"          # закреплено: бинарник Godot
   GODOT_DIR_VERSION: "4.8.stable"      # закреплено: каталог export_templates
+  CMDLINE_TOOLS_BUILDS: "15859902 11076708"  # закреплено: пробы commandlinetools-linux (свежий, затем откат)
   BUILD_TOOLS: "36.1.0"                # закреплено: Android SDK build-tools
   ANDROID_PLATFORM: "android-36"       # закреплено: Android platform
   ANDROID_NDK: "29.0.14206865"         # закреплено: NDK (ndkVersion в build.gradle Godot)
@@ -41,27 +44,68 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # --- Android SDK: бесплатный, стандартный (AC.2: бесплатные Android SDK/JDK) ---
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # --- Android SDK: бесплатный, ставится вручную (без сторонних actions) ---
+      # Обход инструмента android-actions/setup-android@v3: node20-версия падает
+      # на принудительном node24-рантайме (причина падения рана 49645679932).
+      - name: Set up Android SDK (pinned cmdline-tools)
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          DOWNLOADED=""
+          for build in $CMDLINE_TOOLS_BUILDS; do
+            echo "Trying commandlinetools-linux-${build}_latest.zip ..."
+            if curl -fsSL --retry 3 --retry-delay 2 -o /tmp/cmdline-tools.zip \
+                "https://dl.google.com/android/repository/commandlinetools-linux-${build}_latest.zip"; then
+              DOWNLOADED="$build"
+              break
+            fi
+          done
+          if [ -z "$DOWNLOADED" ]; then
+            echo "::error::Android SDK setup failed: could not download cmdline-tools (tried: $CMDLINE_TOOLS_BUILDS)"
+            exit 1
+          fi
+          rm -rf /tmp/cl && mkdir -p /tmp/cl
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cl
+          rm -rf "$SDK_ROOT/cmdline-tools/latest"
+          mv /tmp/cl/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+          rm -rf /tmp/cmdline-tools.zip /tmp/cl
+          test -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "cmdline-tools build $DOWNLOADED installed at $SDK_ROOT/cmdline-tools/latest"
 
       - name: Install pinned Android SDK packages
         run: |
           set -euo pipefail
           SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           echo "SDK_ROOT=$SDK_ROOT"
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;${ANDROID_PLATFORM}" \
-            "build-tools;${BUILD_TOOLS}" \
-            "cmdline-tools;latest" \
-            "ndk;${ANDROID_NDK}"
-          # Godot проверяет точный путь cmdline-tools/latest (android_sdk_manager.cpp)
-          test -d "$SDK_ROOT/cmdline-tools/latest"
-          test -x "$SDK_ROOT/platform-tools/adb"
-          test -d "$SDK_ROOT/build-tools/${BUILD_TOOLS}"
-          test -d "$SDK_ROOT/platforms/${ANDROID_PLATFORM}"
+          set +o pipefail
+          yes | sdkmanager --licenses > /tmp/licenses.log 2>&1
+          LIC_RC=$?
+          set -o pipefail
+          if [ "$LIC_RC" -ne 0 ]; then
+            echo "::error::sdkmanager --licenses failed:"
+            echo "::error::$(tail -n 20 /tmp/licenses.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
+            exit 1
+          fi
+          if ! sdkmanager --install \
+              "platform-tools" \
+              "platforms;${ANDROID_PLATFORM}" \
+              "build-tools;${BUILD_TOOLS}" \
+              "ndk;${ANDROID_NDK}" > /tmp/sdk-install.log 2>&1; then
+            echo "::error::sdkmanager install failed:"
+            echo "::error::$(tail -n 30 /tmp/sdk-install.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
+            exit 1
+          fi
+          # Godot проверяет точные пути (editor/export/android_sdk_manager.cpp)
+          test -x "$SDK_ROOT/platform-tools/adb" || { echo "::error::adb missing"; exit 1; }
+          test -d "$SDK_ROOT/cmdline-tools/latest" || { echo "::error::cmdline-tools/latest missing"; exit 1; }
+          test -d "$SDK_ROOT/build-tools/${BUILD_TOOLS}" || { echo "::error::build-tools ${BUILD_TOOLS} missing"; exit 1; }
+          test -d "$SDK_ROOT/platforms/${ANDROID_PLATFORM}" || { echo "::error::platforms ${ANDROID_PLATFORM} missing"; exit 1; }
+          test -d "$SDK_ROOT/ndk/${ANDROID_NDK}" || { echo "::error::ndk ${ANDROID_NDK} missing"; exit 1; }
+          echo "Android SDK packages OK"
 
       # --- Godot 4.8-stable: бинарник + экспорт-шаблоны (только android-часть tpz) ---
       - name: Cache Godot engine and Android export templates
@@ -77,8 +121,11 @@ jobs:
           set -euo pipefail
           mkdir -p "$HOME/godot-bin"
           if [ ! -x "$HOME/godot-bin/godot" ]; then
-            curl -fsSL -o /tmp/godot.zip \
-              "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+            if ! curl -fsSL --retry 3 -o /tmp/godot.zip \
+                "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"; then
+              echo "::error::Failed to download Godot ${GODOT_VERSION} linux binary"
+              exit 1
+            fi
             unzip -q /tmp/godot.zip -d /tmp/godot-bin
             mv "/tmp/godot-bin/Godot_v${GODOT_VERSION}_linux.x86_64" "$HOME/godot-bin/godot"
             chmod +x "$HOME/godot-bin/godot"
@@ -86,15 +133,36 @@ jobs:
           fi
           TPL_DIR="$HOME/.local/share/godot/export_templates/${GODOT_DIR_VERSION}"
           if [ ! -f "$TPL_DIR/version.txt" ] || [ ! -f "$TPL_DIR/android_release.apk" ] || [ ! -f "$TPL_DIR/android_source.zip" ]; then
-            curl -fsSL -o /tmp/templates.tpz \
-              "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
-            mkdir -p /tmp/tpl
+            if ! curl -fsSL --retry 3 -o /tmp/templates.tpz \
+                "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"; then
+              echo "::error::Failed to download Godot export templates tpz"
+              exit 1
+            fi
+            rm -rf /tmp/tpl && mkdir -p /tmp/tpl
             # Извлекаем только Android-шаблоны + version.txt (экономия диска и времени)
-            unzip -q /tmp/templates.tpz "templates/android*" "templates/version.txt" -d /tmp/tpl
+            if ! unzip -q /tmp/templates.tpz "templates/android*" "templates/version.txt" -d /tmp/tpl 2>/dev/null; then
+              unzip -q /tmp/templates.tpz "android*" "version.txt" -d /tmp/tpl 2>/dev/null || true
+            fi
+            if [ -f /tmp/tpl/templates/version.txt ]; then
+              SRC=/tmp/tpl/templates
+            elif [ -f /tmp/tpl/version.txt ]; then
+              SRC=/tmp/tpl
+            else
+              LISTING=$(unzip -l /tmp/templates.tpz | head -n 40 | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+              echo "::error::Unexpected tpz layout. First entries:$LISTING"
+              exit 1
+            fi
             mkdir -p "$TPL_DIR"
-            cp -r /tmp/tpl/templates/* "$TPL_DIR/"
+            cp -r "$SRC"/* "$TPL_DIR/"
             rm -rf /tmp/templates.tpz /tmp/tpl
           fi
+          for f in version.txt android_release.apk android_source.zip; do
+            if [ ! -f "$TPL_DIR/$f" ]; then
+              echo "::error::Export template missing after install: $f"
+              exit 1
+            fi
+          done
+          echo "Templates at $TPL_DIR:"
           ls -la "$TPL_DIR"
           "$HOME/godot-bin/godot" --headless --version
 
@@ -110,13 +178,19 @@ jobs:
           export/android/android_sdk_path="${SDK_ROOT}"
           export/android/java_sdk_path="${JAVA_HOME}"
           EOF
+          echo "Editor settings written:"
           cat "$HOME/.config/godot/editor_settings-4.tres"
 
       # --- Импорт проекта на свежем чекауте (обязателен для Godot 4.x) ---
       - name: Import project
         run: |
           set -euo pipefail
-          "$HOME/godot-bin/godot" --headless --path . --import 2>&1 | tee import.log
+          if ! "$HOME/godot-bin/godot" --headless --path . --import > import.log 2>&1; then
+            echo "::error::Godot import failed:"
+            echo "::error::$(tail -n 40 import.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
+            exit 1
+          fi
+          echo "Import OK"
 
       # --- Headless-прогон сцены: ловит SCRIPT ERROR / ERROR (exit code нечестный, см. скилл) ---
       - name: Smoke test (scene runs clean)
@@ -125,12 +199,13 @@ jobs:
           mkdir -p build/android/evidence
           if ! "$HOME/godot-bin/godot" --headless --path . --quit-after 300 \
               res://scenes/technical_boot.tscn > build/android/evidence/smoke.log 2>&1; then
-            echo "::error::Godot smoke run exited non-zero"
-            tail -n 200 build/android/evidence/smoke.log
+            echo "::error::Godot smoke run exited non-zero:"
+            echo "::error::$(tail -n 40 build/android/evidence/smoke.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
             exit 1
           fi
           if grep -nE "SCRIPT ERROR|^ERROR:" build/android/evidence/smoke.log; then
-            echo "::error::Runtime errors found in smoke log"
+            ERRS=$(grep -nE "SCRIPT ERROR|^ERROR:" build/android/evidence/smoke.log | head -n 20 | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+            echo "::error::Runtime errors in smoke log:$ERRS"
             exit 1
           fi
           echo "Smoke test clean"
@@ -141,8 +216,8 @@ jobs:
           set -euo pipefail
           if ! "$HOME/godot-bin/godot" --headless --path . --script res://tests/test_runner.gd \
               > build/android/evidence/tests.log 2>&1; then
-            echo "::error::GDScript tests failed"
-            cat build/android/evidence/tests.log
+            echo "::error::GDScript tests failed:"
+            echo "::error::$(tail -n 40 build/android/evidence/tests.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
             exit 1
           fi
           cat build/android/evidence/tests.log
@@ -155,7 +230,12 @@ jobs:
           keytool -genkeypair -keystore "$RUNNER_TEMP/kaskad-ci.keystore" -alias kaskad-ci \
             -keyalg RSA -keysize 2048 -validity 7300 -storetype PKCS12 \
             -storepass "$KS_PASS" -keypass "$KS_PASS" \
-            -dname "CN=Kaskad Technical CI, OU=Build, O=Kaskad Project, L=Helsinki, C=FI"
+            -dname "CN=Kaskad Technical CI, OU=Build, O=Kaskad Project, L=Helsinki, C=FI" \
+            > /tmp/keytool.log 2>&1 || {
+              echo "::error::keytool failed:"
+              echo "::error::$(cat /tmp/keytool.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
+              exit 1
+            }
           echo "KASKAD_KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
 
       # --- Gradle-шаблон Android (нужен для min_sdk в манифесте; см. Docs/CI/Toolchain.md) ---
@@ -187,11 +267,14 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="$KASKAD_KS_PASS"
           if ! "$HOME/godot-bin/godot" --headless --path . --export-release "Android" \
               "build/android/${APK_NAME}" > build/android/evidence/export.log 2>&1; then
-            echo "::error::Export failed"
-            tail -n 300 build/android/evidence/export.log
+            echo "::error::Export failed. Last lines:"
+            echo "::error::$(tail -n 80 build/android/evidence/export.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
             exit 1
           fi
-          test -s "build/android/${APK_NAME}"
+          if [ ! -s "build/android/${APK_NAME}" ]; then
+            echo "::error::Export produced no APK file"
+            exit 1
+          fi
           ls -la "build/android/${APK_NAME}"
 
       # --- Автопроверки: подпись, manifest, minSdk, package, versionCode, ABI, debuggable, .so ---
@@ -203,36 +286,41 @@ jobs:
           EV=build/android/evidence
 
           echo "== apksigner =="
-          "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$EV/apksigner.txt"
-          grep -q "Verified using v2 scheme" "$EV/apksigner.txt"
+          if ! "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$EV/apksigner.txt"; then
+            echo "::error::apksigner verify FAILED"
+            exit 1
+          fi
+          grep -q "Verified using v2 scheme" "$EV/apksigner.txt" || {
+            echo "::error::v2 signature scheme not found"; exit 1; }
 
           echo "== aapt2 badging =="
           "$BT/aapt2" dump badging "$APK" | tee "$EV/badging.txt"
-          grep -q "package: name='${PACKAGE_ID}'" "$EV/badging.txt"
-          grep -q "versionCode='1'" "$EV/badging.txt"
-          grep -q "sdkVersion:'34'" "$EV/badging.txt"
-          grep -q "native-code: 'arm64-v8a'" "$EV/badging.txt"
+          grep -q "package: name='${PACKAGE_ID}'" "$EV/badging.txt" || { echo "::error::wrong package id"; exit 1; }
+          grep -q "versionCode='1'" "$EV/badging.txt" || { echo "::error::wrong versionCode"; exit 1; }
+          grep -q "sdkVersion:'34'" "$EV/badging.txt" || { echo "::error::minSdk is not 34"; exit 1; }
+          grep -q "native-code: 'arm64-v8a'" "$EV/badging.txt" || { echo "::error::arm64-v8a not in badging"; exit 1; }
           if grep -qE "native-code:.*(armeabi-v7a|x86)" "$EV/badging.txt"; then
             echo "::error::Unexpected ABI in badging"; exit 1
           fi
 
           echo "== native libraries =="
           unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort -u | tee "$EV/native-libs.txt"
-          libs=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/arm64-v8a/.*\.so$' | wc -l)
-          if [ "$libs" -lt 1 ]; then echo "::error::No arm64-v8a native libs"; exit 1; fi
+          libs=$(unzip -l "$APK" | awk '{print $4}' | grep -c '^lib/arm64-v8a/.*\.so$' || true)
+          if [ "${libs:-0}" -lt 1 ]; then echo "::error::No arm64-v8a native libs"; exit 1; fi
           if unzip -l "$APK" | awk '{print $4}' | grep -qE '^lib/(armeabi-v7a|x86)'; then
             echo "::error::Foreign ABI libs present"; exit 1
           fi
 
           echo "== debuggable flag =="
           "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > "$EV/manifest.txt"
-          if grep -E "debuggable" "$EV/manifest.txt" | grep -qE "0x1\b"; then
+          if grep "debuggable" "$EV/manifest.txt" | grep -qE "0x1\b"; then
             echo "::error::APK is debuggable (expected non-debuggable release build)"; exit 1
           fi
-          echo "debuggable: not set (release build, OK)" | tee -a "$EV/manifest.txt"
+          echo "debuggable: not set (release build, OK)"
 
           echo "== minSdk/targetSdk from manifest =="
           grep -E "minSdkVersion|targetSdkVersion" "$EV/manifest.txt" || true
+          echo "Verification PASSED"
 
       # --- Checksum + инструкция скачивания ---
       - name: Checksum and download instructions

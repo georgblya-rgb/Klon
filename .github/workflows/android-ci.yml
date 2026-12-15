@@ -269,10 +269,12 @@ jobs:
       - name: Verify APK (signature, manifest, ABI, debuggable)
         run: |
           set -euo pipefail
+          trap 'echo "::error::Verify script failed at line ${LINENO}"' ERR
           APK="build/android/${APK_NAME}"
           BT="$ANDROID_SDK_ROOT/build-tools/${BUILD_TOOLS}"
           EV=build/android/evidence
           FAIL=0
+          ls "$BT" > "$EV/build-tools-listing.txt" 2>&1 || true
 
           echo "== export path diagnostics =="
           if grep -qE "Task :app|BUILD SUCCESSFUL|Starting gradle" "$EV/export.log"; then
@@ -282,18 +284,26 @@ jobs:
           fi
 
           echo "== apksigner =="
-          if ! "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$EV/apksigner.txt"; then
-            echo "::error::apksigner verify FAILED"
+          if ! "$BT/apksigner" verify --verbose --print-certs "$APK" > "$EV/apksigner.txt" 2>&1; then
+            echo "::error::apksigner verify FAILED: $(tail -n 10 "$EV/apksigner.txt" | tr '\n' ' ')"
             exit 1
           fi
+          cat "$EV/apksigner.txt"
           grep -q "Verified using v2 scheme" "$EV/apksigner.txt" || {
             echo "::error::v2 signature scheme not found"; exit 1; }
 
           echo "== manifest xmltree (raw) =="
-          "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > "$EV/manifest.txt"
+          if ! "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > "$EV/manifest.txt" 2>"$EV/xmltree.err"; then
+            echo "::error::aapt2 xmltree FAILED: $(tail -n 10 "$EV/xmltree.err" | tr '\n' ' ')"
+            exit 1
+          fi
 
           echo "== aapt2 badging =="
-          "$BT/aapt2" dump badging "$APK" | tee "$EV/badging.txt"
+          if ! "$BT/aapt2" dump badging "$APK" > "$EV/badging.txt" 2>"$EV/badging.err"; then
+            echo "::error::aapt2 badging FAILED: $(tail -n 10 "$EV/badging.err" | tr '\n' ' ')"
+            exit 1
+          fi
+          cat "$EV/badging.txt"
           grep -q "package: name='${PACKAGE_ID}'" "$EV/badging.txt" || { echo "::error::wrong package id"; FAIL=1; }
           grep -q "versionCode='1'" "$EV/badging.txt" || { echo "::error::wrong versionCode"; FAIL=1; }
           if ! grep -q "sdkVersion:'34'" "$EV/badging.txt"; then

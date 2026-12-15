@@ -35,11 +35,11 @@ var _player_flags := {"drift": false, "nitro": false}
 
 func _ready() -> void:
 	# Автолоад Profile есть в обычном запуске; в --script-тестах может отсутствовать.
-	prof = root.get_node_or_null("Profile") as ProfileService
+	prof = get_tree().root.get_node_or_null("Profile") as ProfileService
 	if prof == null:
 		prof = load("res://scripts/profile.gd").new() as ProfileService
 		prof.name = "Profile"
-		root.add_child(prof)
+		get_tree().root.add_child(prof)
 	_build_environment()
 	track = Track.new()
 	track.name = "Track"
@@ -246,7 +246,7 @@ func _update_hud(dt: float) -> void:
 		var info: Dictionary = track.next_sector_info(player.sample_idx)
 		hud.set_sector(int(info["sector"]), str(info["turn"]))
 		hud.set_lap(player.lap + 1, LAPS)
-		hud.set_position(_rank, RIVAL_COUNT + 1)
+		hud.set_place(_rank, RIVAL_COUNT + 1)
 		hud.set_time_ms(int(race_time_s * 1000.0))
 
 	_energy_tick -= dt

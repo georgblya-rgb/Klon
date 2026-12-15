@@ -220,7 +220,7 @@ func set_lap(cur: int, total: int) -> void:
 	lap_label.text = "КРУГ %d/%d" % [mini(cur, total), total]
 
 
-func set_position(cur: int, total: int) -> void:
+func set_place(cur: int, total: int) -> void:
 	pos_label.text = "ПОЗ. %d/%d" % [cur, total]
 
 

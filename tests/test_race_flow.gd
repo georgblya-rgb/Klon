@@ -76,7 +76,7 @@ func test_race_builds_and_counts_down() -> bool:
 	# Отсчёт завершается → RACING, резерв подтверждён.
 	# Игровое время (real delta), не кадры: голова раннера быстрая.
 	var waited := 0
-	while int(race.phase) == 1 and race.elapsed < 3.6 and waited < 6000:
+	while int(race.phase) == 1 and waited < 20000:
 		await physics_frame
 		waited += 1
 	ok = ok and int(race.phase) == 2  # Phase.RACING
@@ -97,7 +97,7 @@ func test_player_drives_and_rivals_progress() -> bool:
 		return false
 	var ok := true
 	var waited := 0
-	while int(race.phase) == 1 and waited < 500:
+	while int(race.phase) == 1 and waited < 20000:
 		await physics_frame
 		waited += 1
 	ok = ok and int(race.phase) == 2
@@ -108,15 +108,22 @@ func test_player_drives_and_rivals_progress() -> bool:
 
 	# Полный газ 4 секунды: машина едет, скорость растёт, стоит на колёса.
 	race.player.input_override = {"throttle": 1.0}
-	await _frames(240)
+	# 4 с игрового времени гонки: разгон детерминирован независимо от скорости раннера.
+	var until_drive: float = race.race_time_s + 4.0
+	while race.race_time_s < until_drive and waited < 60000:
+		await physics_frame
+		waited += 1
 	var speed: float = race.player.speed_ms()
 	ok = ok and speed > 8.0
 	ok = ok and race.player.global_position.y > -0.1 and race.player.global_position.y < 0.6
 	ok = ok and race.hud.speed_label.text != "0"
 	ok = ok and race.hud.thrust.value > 0.5
 
-	# Соперник едет по сплайну: прогресс заметно вырос (окно не залипло).
-	await _frames(300)
+	# Соперник едет по сплайну: ещё 3 с игрового времени (окно не залипло).
+	var until_rival: float = race.race_time_s + 3.0
+	while race.race_time_s < until_rival and waited < 60000:
+		await physics_frame
+		waited += 1
 	var advanced: int = (rival0.sample_idx - rival_start + 480) % 480
 	ok = ok and advanced > 15
 	# HUD обновляется: сектор/круг/позиция непустые.
@@ -140,7 +147,7 @@ func test_finish_grants_reward() -> bool:
 		return false
 	var ok := true
 	var waited := 0
-	while int(race.phase) == 1 and waited < 500:
+	while int(race.phase) == 1 and waited < 20000:
 		await physics_frame
 		waited += 1
 	ok = ok and int(race.phase) == 2

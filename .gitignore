@@ -23,3 +23,12 @@ android/.build/
 .DS_Store
 *.tmp
 *.log
+
+# Установленные агент-скиллы (сторонние, Apache-2.0; переставляются командами
+# из Docs/Tools/Skills.md, поэтому не держим копии в Git)
+.agents/
+agent/
+.claude/
+
+# Локальный граф graphifyy (регенерация: graphify extract . --code-only)
+graphify-out/

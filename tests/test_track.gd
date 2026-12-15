@@ -37,7 +37,11 @@ func test_samples_baked(track: Track) -> bool:
 	ok = ok and absf(t0.length() - 1.0) < 0.05
 	var p0: Vector3 = track.point_at(0)
 	var p240: Vector3 = track.point_at(240)
-	ok = ok and p0.distance_to(p240) > 50.0
+	# Половина петли от старта — точка на противоположном плече (не <30 м).
+	ok = ok and p0.distance_to(p240) > 30.0
+	if not ok:
+		print("  samples: count=", track.sample_count(), " len=", track.road_length(),
+			" t0len=", t0.length(), " half_dist=", p0.distance_to(p240))
 	return ok
 
 

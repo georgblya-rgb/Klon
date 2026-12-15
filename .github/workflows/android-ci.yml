@@ -238,7 +238,9 @@ jobs:
               FAILED=1
             fi
             cat "build/android/evidence/${T}.log"
-            if grep -qE "SCRIPT ERROR|^ERROR:" "build/android/evidence/${T}.log"; then
+            # «Parse JSON failed» — ожидаемая реакция на намеренно порченный файл
+            # в roundtrip-тесте (обработанный fallback на .bak, не падение).
+            if grep -E "SCRIPT ERROR|^ERROR:" "build/android/evidence/${T}.log" | grep -v "Parse JSON failed" | grep -q .; then
               echo "::error::Runtime errors in ${T}.log"
               FAILED=1
             fi

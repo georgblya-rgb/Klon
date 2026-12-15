@@ -64,20 +64,20 @@ func test_energy_timer_table() -> bool:
 	ok = ok and p.energy == 11
 	# 24:00 с нуля → 3; 95:59 → 11; 96:00 → 12 (таймер выключен)
 	p.energy = 0
-	p.next_regen_at = 1000
+	p.next_regen_at = 1000 + ProfileService.REGEN_EVERY_SECONDS
 	p.catch_up_regen(1000 + 24 * 60)
 	ok = ok and p.energy == 3
 	p.energy = 0
-	p.next_regen_at = 1000
+	p.next_regen_at = 1000 + ProfileService.REGEN_EVERY_SECONDS
 	p.catch_up_regen(1000 + 95 * 60 + 59)
 	ok = ok and p.energy == 11
 	p.energy = 0
-	p.next_regen_at = 1000
+	p.next_regen_at = 1000 + ProfileService.REGEN_EVERY_SECONDS
 	p.catch_up_regen(1000 + 96 * 60)
 	ok = ok and p.energy == 12 and p.next_regen_at == 0
 	# 11 + 2 тика → 12 и таймер выключен; время сверх полного не копится
 	p.energy = 11
-	p.next_regen_at = 1000
+	p.next_regen_at = 1000 + ProfileService.REGEN_EVERY_SECONDS
 	p.catch_up_regen(1000 + 96 * 60 + 600)
 	ok = ok and p.energy == 12 and p.next_regen_at == 0
 	p.catch_up_regen(1000 + 999999)

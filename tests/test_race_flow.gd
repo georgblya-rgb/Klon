@@ -131,7 +131,12 @@ func test_player_drives_and_rivals_progress() -> bool:
 	ok = ok and race.hud.lap_label.text.begins_with("КРУГ")
 	ok = ok and race.hud.pos_label.text.begins_with("ПОЗ")
 	if not ok:
-		print("  drive failed: speed=", speed, " advanced=", advanced, " hudSpeed=", race.hud.speed_label.text)
+		print("  drive failed: speed=", speed, " advanced=", advanced, " hudSpeed=", race.hud.speed_label.text,
+			" physF=", Engine.get_physics_frames(), " procF=", Engine.get_process_frames(),
+			" raceT=", race.race_time_s, " lastThrottle=", race.player.last_throttle,
+			" playerPos=", race.player.global_position, " rivalVel=", rival0.linear_velocity,
+			" offroad=", race.player._offroad_s, " anchor=", race.player.last_anchor_idx,
+			" input=", race.player.input_override)
 	race.player.input_override = {}
 	race.free()
 	await _frames(5)

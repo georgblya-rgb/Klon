@@ -74,8 +74,9 @@ func test_race_builds_and_counts_down() -> bool:
 	ok = ok and race.track != null and race.player != null and race.hud != null
 	ok = ok and race.rivals.size() == 3 and race.traffic.size() == 5
 	# Отсчёт завершается → RACING, резерв подтверждён.
+	# Игровое время (real delta), не кадры: голова раннера быстрая.
 	var waited := 0
-	while int(race.phase) == 1 and waited < 500:
+	while int(race.phase) == 1 and race.elapsed < 3.6 and waited < 6000:
 		await physics_frame
 		waited += 1
 	ok = ok and int(race.phase) == 2  # Phase.RACING

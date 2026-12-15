@@ -1,0 +1,25 @@
+# Godot 4
+.godot/
+
+# Сборки и артефакты CI
+build/
+*.apk
+*.aab
+*.pck
+
+# Ключи подписи — никогда в Git (AC.2)
+*.keystore
+*.jks
+*.p12
+
+# Gradle build directory (генерируется экспортом Godot)
+android/build/
+android/.build/
+
+# Локальные файлы учёта учётных данных экспорта
+.godot/export_credentials.cfg
+
+# Системное
+.DS_Store
+*.tmp
+*.log

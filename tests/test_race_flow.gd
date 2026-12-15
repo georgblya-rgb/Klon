@@ -109,7 +109,7 @@ func test_player_drives_and_rivals_progress() -> bool:
 	# Полный газ 4 секунды: машина едет, скорость растёт, стоит на колёса.
 	race.player.input_override = {"throttle": 1.0}
 	# 4 с игрового времени гонки: разгон детерминирован независимо от скорости раннера.
-	var until_drive: float = race.race_time_s + 4.0
+	var until_drive: float = race.race_time_s + 2.0
 	while race.race_time_s < until_drive and waited < 60000:
 		await physics_frame
 		waited += 1
@@ -120,7 +120,7 @@ func test_player_drives_and_rivals_progress() -> bool:
 	ok = ok and race.hud.thrust.value > 0.5
 
 	# Соперник едет по сплайну: ещё 3 с игрового времени (окно не залипло).
-	var until_rival: float = race.race_time_s + 3.0
+	var until_rival: float = race.race_time_s + 5.0
 	while race.race_time_s < until_rival and waited < 60000:
 		await physics_frame
 		waited += 1

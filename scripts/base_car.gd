@@ -52,7 +52,10 @@ func setup_car(p_track: Track, p_id: String, paint: Color, hero: bool) -> void:
 	angular_damp = 2.0
 	linear_damp = 0.02
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.85
+	# Контактное трение выключено: сцепление в поворотах и торможение дают
+	# аркадные силы (grip/brake в apply_arcade_forces). Трение 0.85×g≈8.3 м/с²
+	# почти полностью гасило тягу (accel 9/7.5) — машины не разгонялись.
+	pm.friction = 0.0
 	pm.bounce = 0.0
 	physics_material_override = pm
 	if hero:

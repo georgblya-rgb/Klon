@@ -1,0 +1,32 @@
+{
+  "tracks": [
+    {
+      "id": "test_straight",
+      "name": "Тестовая прямая (не финальная трасса)",
+      "length": 300,
+      "type": ["Sprint"],
+      "weather": "NightClear",
+      "timeOfDay": "Night",
+      "trafficDensity": 0,
+      "checkpoints": [
+        {"x": 0, "y": 0, "z": 50},
+        {"x": 0, "y": 0, "z": 150},
+        {"x": 0, "y": 0, "z": 290}
+      ],
+      "spawnPoints": [
+        {"x": 0, "y": 0, "z": 0, "rotation": 0}
+      ],
+      "nitroPickups": [
+        {"x": 2, "y": 0, "z": 100}
+      ],
+      "driftZones": [],
+      "waypoints": [
+        {"x": 0, "y": 0, "z": 50},
+        {"x": 0, "y": 0, "z": 150},
+        {"x": 0, "y": 0, "z": 290}
+      ],
+      "difficulty": "Easy",
+      "unlockLevel": 1
+    }
+  ]
+}

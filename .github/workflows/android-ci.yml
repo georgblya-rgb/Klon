@@ -272,6 +272,14 @@ jobs:
           APK="build/android/${APK_NAME}"
           BT="$ANDROID_SDK_ROOT/build-tools/${BUILD_TOOLS}"
           EV=build/android/evidence
+          FAIL=0
+
+          echo "== export path diagnostics =="
+          if grep -qE "Task :app|BUILD SUCCESSFUL|Starting gradle" "$EV/export.log"; then
+            echo "::notice::Gradle build path detected in export log"
+          else
+            echo "::warning::No gradle markers in export log — non-gradle template path may have been used"
+          fi
 
           echo "== apksigner =="
           if ! "$BT/apksigner" verify --verbose --print-certs "$APK" | tee "$EV/apksigner.txt"; then
@@ -281,33 +289,43 @@ jobs:
           grep -q "Verified using v2 scheme" "$EV/apksigner.txt" || {
             echo "::error::v2 signature scheme not found"; exit 1; }
 
+          echo "== manifest xmltree (raw) =="
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > "$EV/manifest.txt"
+
           echo "== aapt2 badging =="
           "$BT/aapt2" dump badging "$APK" | tee "$EV/badging.txt"
-          grep -q "package: name='${PACKAGE_ID}'" "$EV/badging.txt" || { echo "::error::wrong package id"; exit 1; }
-          grep -q "versionCode='1'" "$EV/badging.txt" || { echo "::error::wrong versionCode"; exit 1; }
-          grep -q "sdkVersion:'34'" "$EV/badging.txt" || { echo "::error::minSdk is not 34"; exit 1; }
-          grep -q "native-code: 'arm64-v8a'" "$EV/badging.txt" || { echo "::error::arm64-v8a not in badging"; exit 1; }
+          grep -q "package: name='${PACKAGE_ID}'" "$EV/badging.txt" || { echo "::error::wrong package id"; FAIL=1; }
+          grep -q "versionCode='1'" "$EV/badging.txt" || { echo "::error::wrong versionCode"; FAIL=1; }
+          if ! grep -q "sdkVersion:'34'" "$EV/badging.txt"; then
+            ACTUAL=$(grep -E "sdkVersion:" "$EV/badging.txt" | tr '\n' ' ')
+            echo "::error::minSdk is not 34. Actual badging sdk lines: ${ACTUAL:-none}"
+            echo "::error::manifest uses-sdk lines: $(grep -E 'minSdkVersion|targetSdkVersion' "$EV/manifest.txt" | tr '\n' ' ')"
+            FAIL=1
+          fi
+          grep -q "native-code: 'arm64-v8a'" "$EV/badging.txt" || { echo "::error::arm64-v8a not in badging"; FAIL=1; }
           if grep -qE "native-code:.*(armeabi-v7a|x86)" "$EV/badging.txt"; then
-            echo "::error::Unexpected ABI in badging"; exit 1
+            echo "::error::Unexpected ABI in badging"; FAIL=1
           fi
 
           echo "== native libraries =="
           unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort -u | tee "$EV/native-libs.txt"
           libs=$(unzip -l "$APK" | awk '{print $4}' | grep -c '^lib/arm64-v8a/.*\.so$' || true)
-          if [ "${libs:-0}" -lt 1 ]; then echo "::error::No arm64-v8a native libs"; exit 1; fi
+          if [ "${libs:-0}" -lt 1 ]; then echo "::error::No arm64-v8a native libs"; FAIL=1; fi
           if unzip -l "$APK" | awk '{print $4}' | grep -qE '^lib/(armeabi-v7a|x86)'; then
-            echo "::error::Foreign ABI libs present"; exit 1
+            echo "::error::Foreign ABI libs present"; FAIL=1
           fi
 
           echo "== debuggable flag =="
-          "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > "$EV/manifest.txt"
           if grep "debuggable" "$EV/manifest.txt" | grep -qE "0x1\b"; then
-            echo "::error::APK is debuggable (expected non-debuggable release build)"; exit 1
+            echo "::error::APK is debuggable (expected non-debuggable release build)"; FAIL=1
+          else
+            echo "debuggable: not set (release build, OK)"
           fi
-          echo "debuggable: not set (release build, OK)"
 
-          echo "== minSdk/targetSdk from manifest =="
-          grep -E "minSdkVersion|targetSdkVersion" "$EV/manifest.txt" || true
+          if [ "$FAIL" -ne 0 ]; then
+            echo "::error::Verification FAILED (see messages above)"
+            exit 1
+          fi
           echo "Verification PASSED"
 
       # --- Checksum + инструкция скачивания ---

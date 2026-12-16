@@ -47,6 +47,9 @@ func setup_car(p_track: Track, p_id: String, paint: Color, hero: bool) -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.3, 0.0)
 	continuous_cd = true
+	# Гоночные тела не засыпают: спящий RigidBody игнорирует apply_central_force,
+	# и стартующая с сетки машина оставалась стоять навсегда.
+	can_sleep = false
 	axis_lock_angular_x = true
 	axis_lock_angular_z = true
 	angular_damp = 2.0

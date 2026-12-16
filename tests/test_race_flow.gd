@@ -136,7 +136,11 @@ func test_player_drives_and_rivals_progress() -> bool:
 			" raceT=", race.race_time_s, " lastThrottle=", race.player.last_throttle,
 			" playerPos=", race.player.global_position, " rivalVel=", rival0.linear_velocity,
 			" offroad=", race.player._offroad_s, " anchor=", race.player.last_anchor_idx,
-			" input=", race.player.input_override)
+			" input=", race.player.input_override,
+			" rivalProc=", rival0.is_physics_processing(), " rivalTrack=", rival0.track != null,
+			" rivalSpeed=", rival0.speed_ms(), " rivalTarget=", rival0.target_speed,
+			" rivalIdx=", rival0.sample_idx, " rivalPos=", rival0.global_position,
+			" rivalSleeping=", rival0.sleeping)
 	race.player.input_override = {}
 	race.free()
 	await _frames(5)

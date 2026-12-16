@@ -254,6 +254,19 @@ func _spawn_cars() -> void:
 		tcar.reset_for_grid(tg["pos"], tg["yaw"], int(tg["idx"]))
 		traffic.append(tcar)
 
+	# Стартовая сетка: ИИ-машины стоят до «ПУСК!» — иначе соперники едут
+	# уже на отсчёте и задевают стоящего игрока (бета-тест: v0≈5 м/с в
+	# test_nitro_pushes_without_throttle). Снимаётся при переходе в RACING.
+	_set_cars_held(true)
+
+
+## Заморозка/разморозка ИИ-машин (соперники + трафик) на старте.
+func _set_cars_held(held: bool) -> void:
+	for c in rivals:
+		c.set_physics_process(not held)
+	for c in traffic:
+		c.set_physics_process(not held)
+
 
 func _physics_process(dt: float) -> void:
 	match phase:
@@ -284,6 +297,7 @@ func _physics_process(dt: float) -> void:
 					prof.confirm_race_start()
 				hud.hide_countdown()
 				phase = Phase.RACING
+				_set_cars_held(false)  # «ПУСК!» — ИИ стартует вместе с игроком.
 				race_time_s = 0.0
 				if _mode == "drift":
 					_drift_time_left = DRIFT_DURATION_S
@@ -639,6 +653,7 @@ func debug_finish_race() -> void:
 			prof.confirm_race_start()
 		hud.hide_countdown()
 		phase = Phase.RACING
+		_set_cars_held(false)
 	if phase != Phase.RACING:
 		return
 	player.lap = LAPS

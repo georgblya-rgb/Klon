@@ -7,6 +7,11 @@ extends SceneTree
 ## Запуск: godot --headless --path . --script res://tests/test_steer_sign.gd
 
 
+func _frames(n: int) -> void:
+	for i: int in n:
+		await process_frame
+
+
 func _check(cond: bool, what: String) -> bool:
 	print("[", ("OK  " if cond else "FAIL"), "] ", what)
 	return cond
@@ -29,10 +34,11 @@ func _init() -> void:
 		"input_devices/sensors/enable_accelerometer=true") and ok
 
 	# Физика руля (apply_arcade_forces): +1 = вправо → yaw убывает,
-	# −1 = влево → yaw растёт. Тело без track: _physics_process не работает,
-	# держим angular_velocity после прямого вызова сил.
+	# −1 = влево → yaw растёт. Кадр ожидаем, чтобы тело вошло в дерево
+	# (иначе global_transform падает с !is_inside_tree).
 	var car := BaseCar.new()
 	root.add_child(car)
+	await _frames(1)
 	car.apply_arcade_forces(0.016, 1.0, 0.0, 1.0, 7.0, 50.0, 9.0)
 	var yaw_right: float = car.angular_velocity.y
 	car.angular_velocity = Vector3.ZERO

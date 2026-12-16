@@ -226,7 +226,7 @@ func test_event_race_mode() -> bool:
 	if not bool(res.get("ok", false)):
 		print("  event reserve failed: ", res)
 		return false
-	var energy_before := prof.energy
+	var energy_before: int = prof.energy
 	var race := await _spawn_race()
 	if race == null:
 		return false
@@ -243,8 +243,8 @@ func test_event_race_mode() -> bool:
 	ok = ok and str(prof.event_state.get("pendingAttempt", "")) == ""
 	ok = ok and str(prof.event_state.get("activeAttempt", "")) != ""
 	# Финиш кодом события: узел засчитан, карьерной награды нет.
-	var cash0 := prof.cash
-	var races0 := prof.races_played
+	var cash0: int = prof.cash
+	var races0: int = prof.races_played
 	race.debug_finish_race()
 	await _frames(20)
 	ok = ok and int(race.phase) == 3

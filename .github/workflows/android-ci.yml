@@ -325,10 +325,23 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$RUNNER_TEMP/kaskad-ci.keystore"
           export GODOT_ANDROID_KEYSTORE_DEBUG_USER="kaskad-ci"
           export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="$KASKAD_KS_PASS"
-          if ! "$HOME/godot-bin/godot" --headless --path . \
-              --install-android-build-template --export-release "Android" \
-              "build/android/${APK_NAME}" > build/android/evidence/export.log 2>&1; then
-            echo "::error::Export failed. Last lines:"
+          # Ретраи: Gradle-репозитории (plugin portal/maven) падают транзиентно
+          # (ран 49857946867: "kotlin-android plugin not found" при зелёных тестах).
+          # Очистка modules-2 снимает негативный кэш resolution между попытками.
+          EXPORT_OK=0
+          for attempt in 1 2 3 4; do
+            if "$HOME/godot-bin/godot" --headless --path . \
+                --install-android-build-template --export-release "Android" \
+                "build/android/${APK_NAME}" > build/android/evidence/export.log 2>&1; then
+              EXPORT_OK=1
+              break
+            fi
+            echo "::warning::Export attempt $attempt failed — clearing gradle module cache, retry in 60s"
+            rm -rf "$HOME/.gradle/caches/modules-2"
+            sleep 60
+          done
+          if [ "$EXPORT_OK" != "1" ]; then
+            echo "::error::Export failed after 4 attempts. Last lines:"
             echo "::error::$(tail -n 80 build/android/evidence/export.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
             exit 1
           fi

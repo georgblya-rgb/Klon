@@ -89,11 +89,12 @@ func _initialize() -> void:
 	_stage = "archive_restart"
 	ok = ok and _check(bool(ev.restart_from_archive(p.now() + 100).get("ok", false)), "повтор из архива")
 	ok = ok and _check(bool(ev.register(p.now() + 101).get("ok", false)), "re-register")
-	var cash_before := p.cash
 	for i: int in EventService.NODES.size():
-		ev.reserve_attempt(i, p.now() + 200 + i)
+		ok = ok and _check(bool(ev.reserve_attempt(i, p.now() + 200 + i).get("ok", false)), "повтор: резерв %d" % i)
 		ev.confirm_attempt(p.now() + 200 + i)
-		ev.complete_node(int(EventService.NODES[i]["targetPlace"]), p.now() + 200 + i)
+		ok = ok and _check(bool(ev.complete_node(int(EventService.NODES[i]["targetPlace"]), p.now() + 200 + i).get("completed", false)), "повтор: узел %d" % i)
+	# Снимок ДО второго claim: награды узлов второй серии уже в кошельке.
+	var cash_before := p.cash
 	var claim2: Dictionary = ev.claim_rewards(p.now() + 300)
 	ok = ok and _check(bool(claim2.get("ok", false)), "второй claim")
 	ok = ok and _check(not bool(claim2.get("car", true)), "без второй выдачи")

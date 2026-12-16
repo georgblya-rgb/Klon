@@ -69,7 +69,7 @@ func _cleanup(race: Node) -> void:
 	if race != null and is_instance_valid(race):
 		race.set_paused(false)
 		race.free()
-	get_tree().paused = false
+	paused = false
 	await _frames(3)
 
 
@@ -88,7 +88,7 @@ func test_pause_freezes_race_time() -> bool:
 	var t0: float = race.race_time_s
 	await _frames(30)
 	ok = ok and absf(race.race_time_s - t0) < 0.001
-	ok = ok and get_tree().paused and bool(race.pause_overlay.visible)
+	ok = ok and paused and bool(race.pause_overlay.visible)
 	await _cleanup(race)
 	if not ok:
 		print("  freeze failed: t0=", t0, " now=", race.race_time_s if is_instance_valid(race) else -1.0)
@@ -104,14 +104,14 @@ func test_back_opens_pause_idempotent() -> bool:
 		await _cleanup(race)
 		return false
 	# Тот же обход, что делает движок (Window::_propagate_window_notification).
-	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	await _frames(2)
-	var ok := get_tree().paused and bool(race.pause_overlay.visible)
+	var ok: bool = paused and bool(race.pause_overlay.visible)
 	# Вторая доставка GO_BACK (репродукция Android: key-event + callback) —
 	# пауза должна ОСТАТЬСЯ открытой, а не закрыться toggle'ом.
-	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	await _frames(2)
-	ok = ok and get_tree().paused and bool(race.pause_overlay.visible)
+	ok = ok and paused and bool(race.pause_overlay.visible)
 	# ESC/ui_cancel тоже открывает паузу (десктоп и fallback).
 	race.set_paused(false)
 	await _frames(2)
@@ -120,10 +120,10 @@ func test_back_opens_pause_idempotent() -> bool:
 	ev.pressed = true
 	race.pause_overlay._unhandled_input(ev)
 	await _frames(2)
-	ok = ok and get_tree().paused and bool(race.pause_overlay.visible)
+	ok = ok and paused and bool(race.pause_overlay.visible)
 	await _cleanup(race)
 	if not ok:
-		print("  back-open failed: paused=", get_tree().paused)
+		print("  back-open failed: paused=", paused)
 	return ok
 
 
@@ -142,7 +142,7 @@ func test_resume_unfreezes() -> bool:
 	# Кнопка «ПРОДОЛЖИТЬ» оверлея (сигнал resume_requested).
 	race.pause_overlay.resume_requested.emit()
 	await _frames(20)
-	var ok := frozen and not get_tree().paused and race.race_time_s > t0
+	var ok: bool = frozen and not paused and race.race_time_s > t0
 	await _cleanup(race)
 	if not ok:
 		print("  resume failed: frozen=", frozen, " t0=", t0)

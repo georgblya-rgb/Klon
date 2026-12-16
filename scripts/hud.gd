@@ -345,8 +345,8 @@ func hide_countdown() -> void:
 	countdown_label.text = ""
 
 
-func show_result(pos: int, total: int, time_ms: int, best_ms: int, reward: Dictionary) -> void:
-	_result_pos.text = "Позиция: %d/%d" % [pos, total]
+func show_result(pos: int, total: int, time_ms: int, best_ms: int, reward: Dictionary, headline := "") -> void:
+	_result_pos.text = headline if headline != "" else "Позиция: %d/%d" % [pos, total]
 	_result_time.text = "Время: %s" % _fmt_ms(time_ms)
 	_result_best.text = "Лучший круг: %s" % (_fmt_ms(best_ms) if best_ms > 0 else "—")
 	_result_reward.text = "Награда: +%d наличных · +%d чертежей" % [int(reward.get("cash", 0)), int(reward.get("blueprints", 0))]

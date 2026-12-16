@@ -46,6 +46,8 @@ var event_pinned: String = ""
 ## мост гараж→гонка (в сейв не пишется).
 var career_progress: Dictionary = {}
 var pending_career_idx := -1
+## Одноразовый мост режима из гаража (Часть8): quick|drift|timeattack.
+var pending_mode := "quick"
 var _pending_start_id: String = ""
 
 
@@ -263,6 +265,7 @@ func reset_profile() -> void:
 	event_pinned = ""
 	career_progress = {}
 	pending_career_idx = -1
+	pending_mode = "quick"
 	_pending_start_id = ""
 	_ensure_roster()
 	save_now()

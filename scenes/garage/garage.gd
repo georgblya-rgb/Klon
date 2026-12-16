@@ -223,6 +223,22 @@ func _build_bottom_bar() -> void:
 	quick.pressed.connect(_on_quick_race)
 	bar.add_child(quick)
 
+	var drift_btn := Button.new()
+	drift_btn.text = "ДРИФТ"
+	drift_btn.focus_mode = Control.FOCUS_NONE
+	drift_btn.add_theme_font_size_override("font_size", 22)
+	drift_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	drift_btn.pressed.connect(_on_drift_race)
+	bar.add_child(drift_btn)
+
+	var ta_btn := Button.new()
+	ta_btn.text = "КУГ"
+	ta_btn.focus_mode = Control.FOCUS_NONE
+	ta_btn.add_theme_font_size_override("font_size", 22)
+	ta_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ta_btn.pressed.connect(_on_timeattack_race)
+	bar.add_child(ta_btn)
+
 	_career_btn = Button.new()
 	_career_btn.text = "КАРЬЕРА · СОБЫТИЕ 1/50"
 	_career_btn.focus_mode = Control.FOCUS_NONE
@@ -658,6 +674,25 @@ func _on_quick_race() -> void:
 	if str(Profile.event_state.get("pendingAttempt", "")) != "":
 		events.cancel_attempt(Profile.now())
 	Profile.pending_career_idx = -1
+	Profile.pending_mode = "quick"
+	get_tree().change_scene_to_file(RACE_SCENE)
+
+
+func _on_drift_race() -> void:
+	# Дрифт (Часть8): 60 секунд, очки, множитель, звёзды5k/15k/30k.
+	if str(Profile.event_state.get("pendingAttempt", "")) != "":
+		events.cancel_attempt(Profile.now())
+	Profile.pending_career_idx = -1
+	Profile.pending_mode = "drift"
+	get_tree().change_scene_to_file(RACE_SCENE)
+
+
+func _on_timeattack_race() -> void:
+	# Время на круг (Часть8): соло, призрак лучшего круга.
+	if str(Profile.event_state.get("pendingAttempt", "")) != "":
+		events.cancel_attempt(Profile.now())
+	Profile.pending_career_idx = -1
+	Profile.pending_mode = "timeattack"
 	get_tree().change_scene_to_file(RACE_SCENE)
 
 

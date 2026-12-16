@@ -12,6 +12,10 @@ const RIVAL_COUNT := 3
 const TRAFFIC_COUNT := 5
 const RACE_SCENE := "res://scenes/race/race.tscn"
 const MENU_SCENE := "res://scenes/garage/garage.tscn"
+## Режимы Части8: дрифт60с (пороги звёзд/награды), время на круг — соло.
+const DRIFT_DURATION_S := 60.0
+const DRIFT_STARS := [5000, 15000, 30000]
+const DRIFT_CASH := [200, 600, 1200, 2000]
 
 var phase: Phase = Phase.BLOCKED
 var track: Track
@@ -30,6 +34,14 @@ var _best_lap_ms: int = 0
 var _countdown_s: float = 0.0
 var _cd_shown := -2  # последняя показанная цифра отсчёта (для бипов)
 var _snd: Variant = null  # автолоад Sound (строковый поиск — без compile-зависимости)
+var _mode := "quick"  # quick|drift|timeattack (Часть8)
+var _solo := false  # режим без соперников/трафика
+var _drift_score := 0.0
+var _drift_mult := 1
+var _drift_time_left := 0.0
+var _ghost_rec: Array[Transform3D] = []
+var _ghost_best: Array[Transform3D] = []
+var _ghost: Node3D = null
 var _start_confirmed: bool = false
 var _rank: int = 1
 var _hud_tick: float = 0.0
@@ -61,6 +73,11 @@ func _ready() -> void:
 	# Карьера: одноразовый мост из гаража; трасса события — вариант из спеки.
 	career_idx = prof.pending_career_idx
 	prof.pending_career_idx = -1
+	_mode = str(prof.pending_mode)
+	prof.pending_mode = "quick"
+	if _mode != "drift" and _mode != "timeattack":
+		_mode = "quick"
+	_solo = _mode == "drift" or _mode == "timeattack"
 	if career_idx >= 0:
 		var cev: Dictionary = CareerService.event_at(career_idx)
 		track_variant = int(cev.get("trackVariant", 0))
@@ -199,7 +216,7 @@ func _spawn_cars() -> void:
 	var rival_lanes: Array[float] = [0.0, 2.4, -2.4]
 	var rival_speeds: Array[float] = [38.0, 40.0, 41.5]
 	var n := track.sample_count()
-	for i in RIVAL_COUNT:
+	for i in (0 if _solo else RIVAL_COUNT):
 		var car := AiCar.new()
 		car.name = "Rival%d" % i
 		add_child(car)
@@ -209,7 +226,7 @@ func _spawn_cars() -> void:
 		car.reset_for_grid(rg["pos"], rg["yaw"], int(rg["idx"]))
 		rivals.append(car)
 
-	for i in TRAFFIC_COUNT:
+	for i in (0 if _solo else TRAFFIC_COUNT):
 		var tcar := AiCar.new()
 		tcar.name = "Traffic%d" % i
 		add_child(tcar)
@@ -255,6 +272,8 @@ func _physics_process(dt: float) -> void:
 				hud.hide_countdown()
 				phase = Phase.RACING
 				race_time_s = 0.0
+				if _mode == "drift":
+					_drift_time_left = DRIFT_DURATION_S
 				_lap_started_s = 0.0
 		Phase.RACING:
 			race_time_s += dt
@@ -265,6 +284,10 @@ func _physics_process(dt: float) -> void:
 				var th := 1.0 if Input.is_action_pressed("throttle") else 0.0
 				_snd.set_engine(s01, th)
 				_snd.set_drift(1.0 if player.drift_active else 0.0)
+			if _mode == "drift":
+				_drift_tick(dt)
+			elif _mode == "timeattack":
+				_ta_tick(dt)
 			_update_positions()
 			_check_lap_times()
 		Phase.FINISHED:
@@ -325,7 +348,10 @@ func _on_player_finished() -> void:
 		}
 	else:
 		reward = prof.grant_race_rewards(_rank, _best_lap_ms)
-	hud.show_result(_rank, RIVAL_COUNT + 1, time_ms, _best_lap_ms, reward)
+	var headline := ""
+	if _mode == "timeattack":
+		headline = "ВРЕМЯ НА КУГ · кругов %d" % LAPS
+	hud.show_result(_rank, RIVAL_COUNT + 1, time_ms, _best_lap_ms, reward, headline)
 	hud.set_energy(prof.energy, prof.ENERGY_CAP, prof.seconds_to_next())
 
 
@@ -334,8 +360,15 @@ func _on_player_lap(lap: int) -> void:
 		return
 	var lap_ms := int((race_time_s - _lap_started_s) * 1000.0)
 	_lap_started_s = race_time_s
-	if lap_ms > 0 and (_best_lap_ms == 0 or lap_ms < _best_lap_ms):
+	var was_best := lap_ms > 0 and (_best_lap_ms == 0 or lap_ms < _best_lap_ms)
+	if was_best:
 		_best_lap_ms = lap_ms
+	if _mode == "timeattack":
+		# Призрак (Часть8): записанный лучший круг играет следующим кругом.
+		if was_best and _ghost_rec.size() > 0:
+			_ghost_best = _ghost_rec.duplicate()
+		_ghost_rec = []
+		_respawn_ghost()
 	if lap >= LAPS:
 		player.mark_finished()
 
@@ -370,6 +403,98 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Пауза с геймпада (Start) и клавиши P — Часть7/8.
 	if event.is_action_pressed("pause"):
 		_on_pause_open()
+
+
+# --- Режимы Части8: дрифт и время на круг ----------------------------------
+
+
+func _drift_tick(dt: float) -> void:
+	_drift_time_left = maxf(_drift_time_left - dt, 0.0)
+	if player.drift_active:
+		_drift_mult = mini(1 + int(_drift_score / 10000.0), 5)
+		_drift_score += player.speed_ms() * dt * 12.0 * float(_drift_mult)
+	hud.status_label.text = "ДРИФТ · %.1f с · %d очков · ×%d" % [
+		_drift_time_left, int(_drift_score), _drift_mult,
+	]
+	if _drift_time_left <= 0.0:
+		_finish_drift()
+
+
+func _finish_drift() -> void:
+	if phase != Phase.RACING:
+		return
+	phase = Phase.FINISHED
+	hud.hide_countdown()
+	var stars := 0
+	if _drift_score >= float(DRIFT_STARS[2]):
+		stars = 3
+	elif _drift_score >= float(DRIFT_STARS[1]):
+		stars = 2
+	elif _drift_score >= float(DRIFT_STARS[0]):
+		stars = 1
+	var cash := int(DRIFT_CASH[stars])
+	prof.cash += cash
+	prof.races_played += 1
+	var reward := {"cash": cash, "blueprints": 1 if stars > 0 else 0}
+	if stars > 0:
+		var cid := str(prof.selected_car_id)
+		prof.blueprints[cid] = int(prof.blueprints.get(cid, 0)) + 1
+	prof.save_now()
+	prof.profile_changed.emit()
+	if _snd != null:
+		_snd.engine_off()
+		_snd.set_nitro(false)
+		_snd.set_drift(0.0)
+		if stars > 0:
+			_snd.jingle_win()
+		else:
+			_snd.jingle_lose()
+	var stars_txt := "★".repeat(stars) + "☆".repeat(3 - stars)
+	hud.show_result(0, 0, int(race_time_s * 1000.0), 0, reward,
+		"ДРИФТ · %d очков · %s" % [int(_drift_score), stars_txt])
+
+
+func _ta_tick(_dt: float) -> void:
+	# Запись траектории для призрака + строка состояния круга (Часть8).
+	_ghost_rec.append(player.global_transform)
+	var lap_no := clampi(player.lap + 1, 1, LAPS)
+	var cur_ms := int((race_time_s - _lap_started_s) * 1000.0)
+	var show_best := _best_lap_ms
+	if show_best <= 0:
+		show_best = int(prof.best_lap_ms)
+	hud.status_label.text = "КРУГ %d/%d · %s · лучший: %s" % [
+		lap_no, LAPS, _fmt_lap(cur_ms), _fmt_lap(show_best),
+	]
+	if _ghost != null and _ghost_best.size() > 0:
+		var gi := clampi(int((race_time_s - _lap_started_s) * 60.0), 0, _ghost_best.size() - 1)
+		_ghost.global_transform = _ghost_best[gi]
+
+
+func _fmt_lap(ms: int) -> String:
+	if ms <= 0:
+		return "—"
+	var total_s := ms / 1000
+	return "%d:%02d.%d" % [total_s / 60, total_s % 60, (ms % 1000) / 100]
+
+
+func _respawn_ghost() -> void:
+	if _ghost != null:
+		_ghost.queue_free()
+		_ghost = null
+	if _mode != "timeattack" or _ghost_best.is_empty():
+		return
+	_ghost = Node3D.new()
+	_ghost.name = "Ghost"
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(CarBody.BODY_W, 1.05, CarBody.BODY_L)
+	mi.mesh = box
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.4, 0.9, 1.0, 0.35)
+	mi.material_override = mat
+	_ghost.add_child(mi)
+	add_child(_ghost)
 
 
 func _update_positions() -> void:
@@ -425,6 +550,8 @@ func _on_retry() -> void:
 		# Билет уже потрачен: новая попытка резервируется из гаража (Y.5).
 		get_tree().change_scene_to_file(MENU_SCENE)
 		return
+	if prof != null:
+		prof.pending_mode = _mode
 	get_tree().change_scene_to_file(RACE_SCENE)
 
 
@@ -477,6 +604,8 @@ func _on_pause_restart() -> void:
 		return
 	if career_idx >= 0 and prof != null:
 		prof.pending_career_idx = career_idx
+	if prof != null:
+		prof.pending_mode = _mode
 	get_tree().change_scene_to_file(RACE_SCENE)
 
 

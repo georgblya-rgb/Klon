@@ -31,6 +31,8 @@ var drift_active: bool = false
 var nitro_active: bool = false
 var nitro_left_s: float = 0.0
 var nitro_cooldown_s: float = 0.0
+## Визуальные пламени нитро (CarBody.build); toggle по nitro_active (AD-6).
+var nitro_flame: Node3D = null
 var _offroad_s: float = 0.0
 var _anchor_timer_s: float = 0.0
 var _wrap_armed: bool = true
@@ -80,6 +82,8 @@ func setup_car(p_track: Track, p_id: String, paint: Color, hero: bool) -> void:
 	visuals.name = "Visuals"
 	add_child(visuals)
 	CarBody.build(visuals, paint, hero)
+	# Пламени нитро (создаёт CarBody) — для toggle в tick_nitro.
+	nitro_flame = visuals.get_node_or_null("NitroFlames") as Node3D
 
 
 func forward_vec() -> Vector3:
@@ -187,8 +191,12 @@ func apply_arcade_forces(dt: float, throttle: float, brake: float, steer: float,
 	var v_lat: float = v.dot(rgt)
 
 	var force := Vector3.ZERO
-	if throttle > 0.0:
-		force += fwd * (throttle * accel * mass)
+	# Нитро толкает и без газа (drive floor 0.55); при газе — без изменений.
+	var drive := throttle
+	if nitro_active:
+		drive = maxf(drive, 0.55)
+	if drive > 0.0:
+		force += fwd * (drive * accel * mass)
 	if brake > 0.0:
 		var dir: float = -signf(v_fwd) if absf(v_fwd) > 0.4 else -1.0
 		force += fwd * (dir * brake * 12.0 * mass)
@@ -221,15 +229,21 @@ func apply_arcade_forces(dt: float, throttle: float, brake: float, steer: float,
 		flags_changed.emit(drift_active, nitro_active)
 
 
-func tick_nitro(dt: float, edge: bool) -> void:
+# held: кнопка удерживается — активация по готовности (кулдаун + окно буста).
+# Истечение буста: nitro_left_s убывает каждый шаг (раньше не убывал вовсе — дефект A).
+func tick_nitro(dt: float, held: bool) -> void:
 	if nitro_cooldown_s > 0.0:
 		nitro_cooldown_s -= dt
-	if edge and nitro_cooldown_s <= 0.0 and nitro_left_s <= 0.0:
+	if nitro_left_s > 0.0:
+		nitro_left_s = maxf(nitro_left_s - dt, 0.0)
+	if held and nitro_cooldown_s <= 0.0 and nitro_left_s <= 0.0:
 		nitro_left_s = 2.0
 		nitro_cooldown_s = 4.5
 	var was := nitro_active
 	nitro_active = nitro_left_s > 0.0
 	if was != nitro_active:
+		if nitro_flame != null:
+			nitro_flame.visible = nitro_active
 		flags_changed.emit(drift_active, nitro_active)
 
 

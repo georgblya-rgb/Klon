@@ -100,6 +100,7 @@ func _build_static_labels() -> void:
 
 func _add_touch(action: String, text: String, pos: Vector2, sz: Vector2, color: Color) -> TouchPadButton:
 	var b := TouchPadButton.new(action, text, color)
+	b.name = action
 	b.position = pos
 	b.size = sz
 	add_child(b)

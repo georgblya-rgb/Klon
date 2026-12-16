@@ -9,7 +9,7 @@ const FOLLOW_RATE := 7.0
 const LOOK_RATE := 9.0
 const OFFSET := Vector3(0.0, 2.7, 7.6)  # позиция камеры относительно машины (+Z — сзади)
 const BASE_FOV := 66.0
-const NITRO_FOV := 74.0
+const NITRO_FOV := 76.0
 
 var target: BaseCar = null
 var _cam: Camera3D = null

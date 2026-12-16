@@ -19,6 +19,9 @@ var _nodes_box: VBoxContainer
 var _event_buttons: HBoxContainer
 var _msg := ""
 var _tick := 0.0
+var scroll: ScrollContainer
+var _cars_sig := ""
+var _event_sig := ""
 
 
 func _ready() -> void:
@@ -44,7 +47,8 @@ func _build_ui() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 
-	var scroll := ScrollContainer.new()
+	scroll = ScrollContainer.new()
+	scroll.name = "CarScroll"
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# Нижняя панель старта вне скролла — кнопки гонки ВИДНЫ сразу на телефоне
 	# (раньше были в конце прокрутки, под36 машинами и событием).
@@ -52,8 +56,10 @@ func _build_ui() -> void:
 	add_child(scroll)
 
 	var root := VBoxContainer.new()
+	root.name = "Root"
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override("separation", 10)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scroll.add_child(root)
 
 	var title := Label.new()
@@ -86,6 +92,8 @@ func _build_ui() -> void:
 	root.add_child(cars_title)
 
 	_cars_box = VBoxContainer.new()
+	_cars_box.name = "CarsBox"
+	_cars_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cars_box.add_theme_constant_override("separation", 8)
 	root.add_child(_cars_box)
 
@@ -95,14 +103,19 @@ func _build_ui() -> void:
 	root.add_child(ev_title)
 
 	_event_info = Label.new()
+	_event_info.name = "EventInfo"
 	_event_info.add_theme_font_size_override("font_size", 22)
 	_event_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_event_info)
 
 	_nodes_box = VBoxContainer.new()
+	_nodes_box.name = "NodesBox"
+	_nodes_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_nodes_box)
 
 	_event_buttons = HBoxContainer.new()
+	_event_buttons.name = "EventButtons"
+	_event_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_event_buttons.add_theme_constant_override("separation", 8)
 	root.add_child(_event_buttons)
 
@@ -111,6 +124,12 @@ func _build_ui() -> void:
 	_status.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_status)
+
+	# Drag доходит до ScrollContainer: некликабельные контролы прозрачны (AD-5).
+	for c: Node in root.get_children():
+		if c is Button:
+			continue
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_build_bottom_bar()
 
@@ -178,8 +197,25 @@ func refresh() -> void:
 	else:
 		_energy.text = "ЭНЕРГИЯ %d/%d" % [Profile.energy, Profile.ENERGY_CAP]
 	_status.text = _msg
-	_rebuild_cars()
-	_rebuild_event()
+	# Пересборка только по изменению подписи (AD-4): иначе free() каждую
+	# секунду обрывает drag под пальцем — список не листается (дефект B).
+	var cs := "%d|%s|%s|%s" % [
+		Profile.cash, str(Profile.blueprints), str(Profile.owned_cars), Profile.selected_car_id,
+	]
+	if cs != _cars_sig:
+		_cars_sig = cs
+		var keep := scroll.scroll_vertical if scroll != null else 0
+		_rebuild_cars()
+		if scroll != null:
+			scroll.scroll_vertical = keep
+	var st_ev := events.status()
+	var tk_ev: Dictionary = Profile.event_state.get("tickets", {})
+	var es := "%s|%d|%s|%s" % [st_ev, int(tk_ev.get("count", 0)), str(Profile.event_state.get("progress", {})), _msg]
+	if es != _event_sig:
+		_event_sig = es
+		_rebuild_event()
+	# Временные строки (обратный отсчёт билетов/закрытия) — без пересборки.
+	_update_event_info()
 
 
 func _rebuild_cars() -> void:
@@ -189,7 +225,9 @@ func _rebuild_cars() -> void:
 		var car_id := str(id)
 		var car: Dictionary = CarCatalog.get_car(car_id)
 		var panel := PanelContainer.new()
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var v := VBoxContainer.new()
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.add_child(v)
 		var head := Label.new()
 		var owned: bool = Profile.owned_cars.has(car_id)
@@ -248,6 +286,9 @@ func _rebuild_cars() -> void:
 			]
 			specs.add_theme_font_size_override("font_size", 20)
 			v.add_child(specs)
+		for cc: Node in v.get_children():
+			if cc is Control and not (cc is Button):
+				(cc as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_cars_box.add_child(panel)
 
 
@@ -256,6 +297,39 @@ func _rebuild_event() -> void:
 		c.free()
 	for c: Node in _event_buttons.get_children():
 		c.free()
+	var st := events.status()
+	var tk: Dictionary = Profile.event_state.get("tickets", {})
+	var tickets := int(tk.get("count", 0))
+	var progress: Variant = Profile.event_state.get("progress", null)
+	for i: int in EventService.NODES.size():
+		var node: Dictionary = EventService.NODES[i]
+		var lbl := Label.new()
+		var node_id := str(node["id"])
+		var star_txt := ""
+		if progress is Dictionary and (progress as Dictionary).has(node_id):
+			var pr: Dictionary = (progress as Dictionary)[node_id]
+			star_txt = " · финиш %d, звёзд %d" % [int(pr.get("rank", 0)), int(pr.get("stars", 0))]
+		lbl.text = "%d. %s — место ≤ %d · +%d ₡ · +%d черт.%s" % [
+			i + 1, str(node["title"]), int(node["targetPlace"]),
+			int(node["cash"]), int(node["blueprints"]), star_txt,
+		]
+		lbl.add_theme_font_size_override("font_size", 20)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_nodes_box.add_child(lbl)
+
+	_add_event_button("УЧАСТВОВАТЬ", st == "EntryOpen", _on_register)
+	var next_node := _next_node_idx()
+	_add_event_button(
+		"СТАРТ УЗЛА %d" % (next_node + 1),
+		next_node >= 0 and (st == "Registered" or st == "InProgress") and tickets > 0,
+		func() -> void: _on_start_node(next_node),
+	)
+	_add_event_button("ЗАБРАТЬ НАГРАДУ", st == "RewardReady", _on_claim)
+	_add_event_button("ПОВТОР ИЗ АРХИВА", st == "Archived", _on_restart_event)
+
+
+## Временные строки карточки события — каждый refresh, без пересборки (AD-4).
+func _update_event_info() -> void:
 	var st := events.status()
 	var tk: Dictionary = Profile.event_state.get("tickets", {})
 	var tickets := int(tk.get("count", 0))
@@ -276,30 +350,6 @@ func _rebuild_event() -> void:
 		str(CarCatalog.get_car(CarCatalog.EVENT_CAR_ID).get("name", "")),
 		CarCatalog.EVENT_COMPENSATION_CASH,
 	]
-	for i: int in EventService.NODES.size():
-		var node: Dictionary = EventService.NODES[i]
-		var lbl := Label.new()
-		var node_id := str(node["id"])
-		var star_txt := ""
-		if progress is Dictionary and (progress as Dictionary).has(node_id):
-			var pr: Dictionary = (progress as Dictionary)[node_id]
-			star_txt = " · финиш %d, звёзд %d" % [int(pr.get("rank", 0)), int(pr.get("stars", 0))]
-		lbl.text = "%d. %s — место ≤ %d · +%d ₡ · +%d черт.%s" % [
-			i + 1, str(node["title"]), int(node["targetPlace"]),
-			int(node["cash"]), int(node["blueprints"]), star_txt,
-		]
-		lbl.add_theme_font_size_override("font_size", 20)
-		_nodes_box.add_child(lbl)
-
-	_add_event_button("УЧАСТВОВАТЬ", st == "EntryOpen", _on_register)
-	var next_node := _next_node_idx()
-	_add_event_button(
-		"СТАРТ УЗЛА %d" % (next_node + 1),
-		next_node >= 0 and (st == "Registered" or st == "InProgress") and tickets > 0,
-		func() -> void: _on_start_node(next_node),
-	)
-	_add_event_button("ЗАБРАТЬ НАГРАДУ", st == "RewardReady", _on_claim)
-	_add_event_button("ПОВТОР ИЗ АРХИВА", st == "Archived", _on_restart_event)
 
 
 func _add_event_button(text: String, visible_: bool, handler: Callable) -> void:

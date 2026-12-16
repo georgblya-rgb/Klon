@@ -108,6 +108,33 @@ static func build(parent: Node3D, paint: Color, hero_lights: bool = true) -> voi
 	_place(tailbar, Vector3(0, 0.66, BODY_L * 0.5 - 0.02))
 	parent.add_child(tailbar)
 
+	# Пламени нитро на выхлопе (unshaded emissive) — визуальный отклик (AD-6).
+	# Хвост = +Z (стоп-сигналы на BODY_L*0.5, камера ChaseCam «+Z — сзади»);
+	# конус tip (+Z) наружу за бампер, toggle — BaseCar.tick_nitro по nitro_active.
+	var flames := Node3D.new()
+	flames.name = "NitroFlames"
+	flames.visible = false
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.albedo_color = Color(1.0, 0.6, 0.15)
+	flame_mat.emission_enabled = true
+	flame_mat.emission = Color(1.0, 0.45, 0.05)
+	flame_mat.emission_energy_multiplier = 4.0
+	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for side2: float in [-0.4, 0.4]:
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.03
+		cone.bottom_radius = 0.16
+		cone.height = 0.9
+		cone.material = flame_mat
+		var fmi := MeshInstance3D.new()
+		fmi.mesh = cone
+		_place(fmi, Vector3(side2, 0.5, 2.6), Vector3(90.0, 0.0, 0.0))
+		fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flames.add_child(fmi)
+	parent.add_child(flames)
+	if parent is BaseCar:
+		(parent as BaseCar).nitro_flame = flames
+
 	# Зеркала.
 	for side: float in [-1.0, 1.0]:
 		var mirror := _box(Vector3(0.22, 0.09, 0.12), paint_mat)

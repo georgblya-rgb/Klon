@@ -64,6 +64,7 @@ var _res_timer_s: float = 0.0
 var _fps_label: Label = null
 ## Линии скорости (spec-007 G2): полноэкранный квад со штриховым шейдером.
 var _speed_fx_mat: ShaderMaterial = null
+var _speed_fx_strength: float = 0.0  # отслеживаем сами: get_shader_parameter в headless отдаёт null
 
 
 func _ready() -> void:
@@ -331,8 +332,8 @@ func _process(dt: float) -> void:
 		var want: float = clampf((sp - 26.0) / 24.0, 0.0, 1.0) * 0.5
 		if player.nitro_active:
 			want = maxf(want, 0.85)
-		var cur: float = float(_speed_fx_mat.get_shader_parameter("strength"))
-		_speed_fx_mat.set_shader_parameter("strength", lerpf(cur, want, clampf(dt * 6.0, 0.0, 1.0)))
+		_speed_fx_strength = lerpf(_speed_fx_strength, want, clampf(dt * 6.0, 0.0, 1.0))
+		_speed_fx_mat.set_shader_parameter("strength", _speed_fx_strength)
 	if _fps_label != null and _fps_label.visible:
 		_fps_label.text = "%d FPS · x%.2f" % [int(_fps_ema + 0.5), get_window().scaling_3d_scale]
 	_res_timer_s += dt

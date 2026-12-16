@@ -9,6 +9,25 @@ const SAMPLES := 480
 const ROAD_W := 12.0
 const WALL_EVERY := 10  # каждые 10 сэмплов (~13 м) — сегмент стены
 
+## Часть 14: 6 трасс. Данные — имя/тип/сложность/спековая длина/погода;
+## геометрия среза — компактные кольца (масштаб арены), повороты <= 50°.
+const VARIANTS: Array[Dictionary] = [
+	{"id": "salt_arch", "name": "Соляная арка", "type": "Спринт + Циркулярная",
+		"difficulty": "Легко", "lengthM": 2400, "weather": "ночь, туман"},
+	{"id": "anchor_docks", "name": "Якорные доки", "type": "Дрифт",
+		"difficulty": "Средне", "lengthM": 1800, "weather": "закат, ясно"},
+	{"id": "wind_viaduct", "name": "Ветряной виадук", "type": "Спринт",
+		"difficulty": "Средне", "lengthM": 3500, "weather": "ночь, дождь"},
+	{"id": "stone_ring", "name": "Каменное кольцо", "type": "Циркулярная, Время на круг",
+		"difficulty": "Сложно", "lengthM": 1500, "weather": "ночь, ясно"},
+	{"id": "tidal_tunnel", "name": "Приливный тоннель", "type": "Дрэг + Спринт",
+		"difficulty": "Легко", "lengthM": 2000, "weather": "ночь, неон"},
+	{"id": "ochre_escarp", "name": "Охровый уступ", "type": "Спринт, Дрифт",
+		"difficulty": "Средне", "lengthM": 2800, "weather": "закат, пыль"},
+]
+
+var variant_idx := 0
+
 var _curve := Curve3D.new()
 var _pts: PackedVector3Array = PackedVector3Array()
 var _tans: PackedVector3Array = PackedVector3Array()
@@ -16,6 +35,55 @@ var _rights: PackedVector3Array = PackedVector3Array()
 var _dists: PackedFloat32Array = PackedFloat32Array()
 var _samples: PackedVector3Array = PackedVector3Array()
 var _road_len: float = 0.0
+
+
+static func variant_points(idx: int) -> Array[Vector2]:
+	var i: int = clampi(idx, 0, VARIANTS.size() - 1)
+	if i == 0:
+		return [
+			Vector2(0, 0), Vector2(39, -10), Vector2(78, -39), Vector2(98, -78),
+			Vector2(91, -124), Vector2(59, -153), Vector2(13, -156), Vector2(-33, -146),
+			Vector2(-72, -124), Vector2(-101, -91), Vector2(-111, -52), Vector2(-101, -16),
+			Vector2(-78, 10), Vector2(-46, 23), Vector2(-20, 18),
+		]
+	if i == 1:  # Якорные доки: широкий дрифт-овал (повороты <= 43°)
+		return [
+			Vector2(0, 0), Vector2(-16.4, 22.5), Vector2(-47.9, 33.8),
+			Vector2(-85.9, 30.8), Vector2(-120.3, 14.4), Vector2(-141.9, -11.1),
+			Vector2(-144.9, -38.8), Vector2(-128.5, -61.3), Vector2(-97, -72.6),
+			Vector2(-59, -69.6), Vector2(-24.6, -53.2), Vector2(-3, -27.7),
+		]
+	if i == 2:  # Ветряной виадук: вытянутое шоссе (<= 50°)
+		return [
+			Vector2(0, 0), Vector2(-7.5, 25.1), Vector2(-35, 48.3),
+			Vector2(-77.2, 65), Vector2(-125.7, 71.8), Vector2(-170.9, 67.4),
+			Vector2(-203.8, 52.7), Vector2(-217.9, 30.6), Vector2(-210.4, 5.5),
+			Vector2(-182.8, -17.7), Vector2(-140.6, -34.4), Vector2(-92.2, -41.2),
+			Vector2(-47, -36.8), Vector2(-14.1, -22.1),
+		]
+	if i == 3:  # Каменное кольцо: компактное (<= 40°)
+		return [
+			Vector2(0, 0), Vector2(-15, 11.9), Vector2(-36.9, 13.7),
+			Vector2(-59.8, 5.1), Vector2(-77.6, -11.7), Vector2(-85.5, -32.2),
+			Vector2(-81.4, -50.9), Vector2(-66.4, -62.7), Vector2(-44.5, -64.6),
+			Vector2(-21.6, -56), Vector2(-3.8, -39.2), Vector2(4.1, -18.7),
+		]
+	if i == 4:  # Приливный тоннель: вытянутое кольцо (<= 49°)
+		return [
+			Vector2(0, 0), Vector2(-11.7, 21.8), Vector2(-41.1, 37.9),
+			Vector2(-82.6, 45), Vector2(-127.9, 41.9), Vector2(-168, 29),
+			Vector2(-195, 9), Vector2(-203.5, -14.2), Vector2(-191.9, -36),
+			Vector2(-162.4, -52.1), Vector2(-120.9, -59.3), Vector2(-75.6, -56.1),
+			Vector2(-35.5, -43.2), Vector2(-8.5, -23.2),
+		]
+	# Охровый уступ: серпантин-кольцо (<= 35°)
+	return [
+		Vector2(0, 0), Vector2(3, 24.3), Vector2(-7.6, 49.6),
+		Vector2(-29.7, 70.9), Vector2(-59, 83.9), Vector2(-89.6, 86.1),
+		Vector2(-115.5, 77.1), Vector2(-131.6, 58.6), Vector2(-134.6, 34.3),
+		Vector2(-124, 9), Vector2(-101.8, -12.3), Vector2(-72.6, -25.3),
+		Vector2(-41.9, -27.5), Vector2(-16, -18.5),
+	]
 
 
 func _ready() -> void:
@@ -34,12 +102,7 @@ func _build_curve() -> void:
 	# Прежние точки давали угол 154° на старте (ветка (0,0)->(2,-45) против
 	# прихода с (-25,-58)) — тангенсы у замыкания вели вбок: стены и сетка
 	# стартов поперёк дороги, соперников выворачивало в стену.
-	var raw: Array[Vector2] = [
-		Vector2(0, 0), Vector2(39, -10), Vector2(78, -39), Vector2(98, -78),
-		Vector2(91, -124), Vector2(59, -153), Vector2(13, -156), Vector2(-33, -146),
-		Vector2(-72, -124), Vector2(-101, -91), Vector2(-111, -52), Vector2(-101, -16),
-		Vector2(-78, 10), Vector2(-46, 23), Vector2(-20, 18),
-	]
+	var raw := variant_points(variant_idx)
 	var n := raw.size()
 	for i in n:
 		var prev: Vector2 = raw[(i - 1 + n) % n]

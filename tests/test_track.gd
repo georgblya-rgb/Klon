@@ -17,6 +17,7 @@ func _initialize() -> void:
 		"test_sector_and_turn_hint",
 		"test_grid_transform",
 		"test_distance_to_center",
+		"test_variants_geometry",
 	]:
 		var result: Variant = call(t, track)
 		if result == true:
@@ -79,6 +80,48 @@ func test_grid_transform(track: Track) -> bool:
 	ok = ok and pos.distance_to(track.point_at(10)) < 6.0
 	ok = ok and absf(pos.y - 0.55) < 0.01
 	ok = ok and absf(yaw) <= 360.0
+	return ok
+
+
+func test_variants_geometry(_track: Track) -> bool:
+	# Часть 14: все 6 трасс — уникальные id, плавность (поворот <= 55°),
+	# замкнутое кольцо запекается в сэмплы, длина арены >= 200 м.
+	var ok := true
+	var ids: Dictionary = {}
+	for i: int in Track.VARIANTS.size():
+		var meta: Dictionary = Track.VARIANTS[i]
+		var id := str(meta["id"])
+		if ids.has(id):
+			ok = false
+			push_error("duplicate variant id " + id)
+		ids[id] = true
+		if int(meta["lengthM"]) <= 0 or str(meta["name"]) == "":
+			ok = false
+			push_error("bad meta for " + id)
+		var pts := Track.variant_points(i)
+		var n := pts.size()
+		if n < 8:
+			ok = false
+			push_error(id + " too few points")
+		for j: int in n:
+			var a: Vector2 = pts[(j - 1 + n) % n]
+			var b: Vector2 = pts[j]
+			var c: Vector2 = pts[(j + 1) % n]
+			var ang := absf(rad_to_deg((b - a).angle_to(c - b)))
+			if ang > 55.0:
+				ok = false
+				push_error("%s turn %.1f at %d" % [id, ang, j])
+		var t2 := load("res://scripts/track.gd").new() as Track
+		t2.variant_idx = i
+		t2._build_curve()
+		t2._bake_samples()
+		if t2._road_len < 200.0 or t2._samples.size() < 100:
+			ok = false
+			push_error("%s bake len=%.0f samples=%d" % [id, t2._road_len, t2._samples.size()])
+		t2.free()
+	if Track.VARIANTS.size() != 6:
+		ok = false
+		push_error("expected 6 variants")
 	return ok
 
 

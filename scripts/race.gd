@@ -15,6 +15,7 @@ const MENU_SCENE := "res://scenes/garage/garage.tscn"
 
 var phase: Phase = Phase.BLOCKED
 var track: Track
+var track_variant := 0  # индекс Track.VARIANTS (карьера задаёт)
 var prof: ProfileService
 var player: PlayerCar
 var rivals: Array[AiCar] = []
@@ -54,6 +55,7 @@ func _ready() -> void:
 		event_node_idx = int(prof.event_state.get("pendingNode", -1))
 	_build_environment()
 	track = Track.new()
+	track.variant_idx = track_variant
 	track.name = "Track"
 	add_child(track)
 

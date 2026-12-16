@@ -140,7 +140,14 @@ func test_player_drives_and_rivals_progress() -> bool:
 			" rivalProc=", rival0.is_physics_processing(), " rivalTrack=", rival0.track != null,
 			" rivalSpeed=", rival0.speed_ms(), " rivalTarget=", rival0.target_speed,
 			" rivalIdx=", rival0.sample_idx, " rivalPos=", rival0.global_position,
-			" rivalSleeping=", rival0.sleeping)
+			" rivalSleeping=", rival0.sleeping,
+			" pFwd=", race.player.forward_vec(), " rFwd=", rival0.forward_vec(),
+			" rYaw=", rival0.rotation_degrees.y, " pYaw=", race.player.rotation_degrees.y)
+		# Прямой тест свободы тела: импульс 4 м/с должен сразу разогнать.
+		rival0.apply_central_impulse(rival0.forward_vec() * 5000.0)
+		await _frames(10)
+		print("  afterImpulse speed=", rival0.speed_ms(), " vel=", rival0.linear_velocity,
+			" pos=", rival0.global_position)
 	race.player.input_override = {}
 	race.free()
 	await _frames(5)

@@ -52,6 +52,32 @@ adb install -r out/KaskadRacing-technical.apk
 
 - **Этап 2.5**: зелёный ран `49692600931` (`105026b`); APK SHA-256 `56f38a97e640fb6d03db62dbf1a4361b175c891e4475ff907fa6aa556fa6f070`, 72 017 908 байт, артефакт `KaskadRacing-technical-android-105026b7af8518b5c5d07d1f1fa6217e27d92def`.
 
+## Этап 2.7-багфикс (нитро + скролл гаража) — 2026-12-15
+
+Дефекты с устройства (APK `634b8b2`): «Нитро не ускоряет машину» и «Список
+машин не листается». Спека `specs/005-nitro-scroll-fixes/` (spec-kit).
+
+- **Нитро**: `tick_nitro` не уменьшал `nitro_left_s` (буст не истекал/не
+  ощущался), краевой конвейер терял нажатия → level-семантика `held` каждый
+  физшаг; drive floor 0.55 (толчок и без газа); FOV-кик +10 (76); emissive
+  пламени «NitroFlames» на хвосте (toggle по `nitro_active`).
+- **Гараж**: `refresh()` перестраивал карточки каждую секунду (`free()` обрывал
+  drag) + `mouse_filter=STOP` у панелей съедал тач → сигнатуры `_cars_sig`/
+  `_event_sig` (пересборка только по изменению), временные строки отдельно
+  (`_update_event_info`), `IGNORE` у некликабельных контролей, preserve
+  `scroll_vertical`, явный `emulate_mouse_from_touch=true`.
+- **Тесты**: `test_nitro.gd` (3 кейса: touch-путь, boost ratio >1.4×, drain
+  ~2 c, кулдаун 4.5 c, drive без газа, FOV 76), `test_garage_scroll.gd`
+  (3 кейса: стабильный refresh, rebuild по profile_changed, IGNORE/STOP,
+  extent, preserve). Цикл CI: 9 → 11 скриптов.
+- **Результат**: ран `49813839445`/`2ab5a7f` **GREEN** (11 тестов + оба
+  smoke + Upload); артефакт
+  `KaskadRacing-technical-android-2ab5a7f7a81a3852068ed7caaed6737d8c69909b`
+  (zip 27 228 379 B; sha256 APK не извлечён — host артефактов вне allowlist
+  песочницы).
+- graphifyy прогнан (`extract --code-only`): экстрактор не парсит GDScript
+  (16/83) — связи фичи верифицированы grep'ом (ограничение в Docs/Tools/Skills.md).
+
 ## Следующая задача
 
 **Следующий этап по спеке — остановка перед аппаратной проверкой** (п.4 Шага:

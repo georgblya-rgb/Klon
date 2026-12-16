@@ -17,7 +17,9 @@
 - [x] T007 `tests/test_garage_scroll.gd`: AC-2 (стабильный refresh, rebuild по
       profile_changed, IGNORE/STOP, extent, preserve позиции).
 - [x] T008 CI-цикл: +test_nitro +test_garage_scroll (11 скриптов).
-- [ ] T009 CI зелёный, APK, фиксация в NEXT.md/Skills.md, отчёт.
+- [x] T009 CI зелёный (ран `49813839445`/`2ab5a7f`, 11 тестов + smokes),
+      артефакт `KaskadRacing-technical-android-2ab5a7f7a81a3852068ed7caaed6737d8c69909b`,
+      NEXT.md/Skills.md обновлены.
 
 ## Verification
 

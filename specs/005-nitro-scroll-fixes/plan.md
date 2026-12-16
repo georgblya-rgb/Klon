@@ -32,11 +32,11 @@
 - [x] 3.2 `tests/test_garage_scroll.gd` — 3 кейса AC-2 (стабильность
       refresh, rebuild по сигналу, фильтры/extent/preserve).
 - [x] 3.3 Цикл CI: 9 → 11 скриптов (AC-3).
-- [ ] 3.4 CI зелёный + APK (ручной чек после push).
+- [x] 3.4 CI зелёный: ран `49813839445`/`2ab5a7f` success (11 скриптов + оба smoke + Upload).
 
 ### Phase 4: Фиксация
-- [ ] 4.1 tasks.md → [x], NEXT.md, Skills.md (graphifyy: GDScript без
-      экстрактора — ограничение зафиксировано), коммит.
+- [x] 4.1 tasks.md → [x], NEXT.md обновлён, Skills.md уже содержит
+      ограничение graphifyy (GDScript без экстрактора), коммит docs.
 
 ## Increment checklist (AC → шаги)
 

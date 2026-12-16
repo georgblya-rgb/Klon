@@ -172,7 +172,7 @@ func test_migration_and_archive() -> bool:
 
 func test_garage_card() -> bool:
 	var p := _make("")
-	var g := load("res://scenes/garage/garage.tscn").instantiate()
+	var g: Node = load("res://scenes/garage/garage.tscn").instantiate()
 	root.add_child(g)
 	await _frames(3)
 	g.refresh()

@@ -13,6 +13,12 @@
 - **Этап 2 (вертикальный срез) — ВЫПОЛНЕНО, зелёный CI `49684128678` (коммит `0ac7c2a`)**: `scripts/` (profile с энергией AB.3/атомарными транзакциями/журналом requestId, ads_stub, car_body/base_car/player_car/ai_car, track со сглаженным кольцом, chase_cam, hud, touch_pad_button, thrust_scale, race), `fx/wet_road.gdshader`, `scenes/race/race.tscn`, `scenes/technical_boot` расширен (гонка/энергия/реклама-заглушка). Тесты: profile 8, track 5, race_flow 4 (async), compile_shaders, test_scripts_compile; workflow: Stage-2 tests, дым гонки 400 кадров, frame probe (p50=13.82ms p95=20.73ms FRAME_BUDGET_OK — НЕ=device FPS), проверки «нет рекламы» в Verify APK.
 - **APK этапа 2**: SHA-256 `f5eb9f2e387b21e12bc937c8af0bbc8052f4ecf5426f0031d10b6dd987a2f39a`, 71 969 673 байт, артефакт `KaskadRacing-technical-android-0ac7c2ad0efa213fa24df501edd3f97121ee640f`.
 - **Ключевые фиксы этапа 2** (уроки для продолжения): `Object.get` 2 арг — только Dictionary; в SceneTree `--script` `add_child` откладывает `_ready` до первого кадра → `await physics_frame`; ожидания в тестах по игровому времени (`race_time_s`/фазе), не по кадрам; контактное трение машин 0 (аркадные grip/brake — силами; 0.85×g≈8.3 гасил тягу); `can_sleep=false` (спящий RigidBody игнорирует силы); ручки Catmull-Rom `/6` (0.5 давали перелёт); старые 16 точек трассы давали угол 154° на старте → заменены на гладкое 15-точечное кольцо (повороты ≤39°); `root` вне дерева → `get_tree().root`; диагностика падений через `gh api …/check-runs/<job>/annotations` (логи артефактов при падении до экспорта недоступны).
+- **Этап 2.5 (вертикальный сценарий прогресса) — ВЫПОЛНЕНО, зелёный CI `49692600931` (коммит `105026b`, все шаги ✓, включая смоук гаража)**:
+  - `scenes/garage/garage.tscn` + `garage.gd` — хаб: витрина 3 машин («Наличные/Чертежи» + источник, AA.4), кнопка рекламы disabled «Пока недоступно», блок спецсобытия (билеты/узлы/звёзды/награда), статистика и навигация.
+  - `scripts/event_service.gd` (Y.5): 8 полей инстанса, состояния Announced→EntryOpen→Registered→InProgress→RewardReady/Expired→Archived, билеты cap 6 +1/2100 с (включительный тик, без клэмпа назад), AttemptId: резерв на commit, возврат до управления, погашение на контроле, ledger идемпотентности, tail window +5 мин, компенсация500 без второй выдачи, `restart_from_archive`.
+  - Режим события в `race.gd` (без основной энергии; отсчёт→confirm; финиш→`complete_node` без карьерной награды; выход до отсчёта→возврат), HUD `status_label`, `player_car` скорости из каталога (`max_speed`/`base_accel`), `MENU_SCENE`=гараж, boot-кнопка «ГАРАЖ И СТАРТ».
+  - Тесты: `test_event` (6), `test_vertical_scenario` (E2E AA.7 п.3: свежий→2 гонки→покупка→рестарт→выбор→событие→Archived→повтор с компенсацией→энергия/реклама), `test_event_race_mode`; каталог/выбор — в `test_catalog_profile`; 8 файлов в цикле CI.
+  - Ключевые фиксы: снимок cash — ДО второго claim; рестарт сейва — ПОСЛЕ завершения узла; `:=` на Variant-членах (явные типы); `hud.status_label` (старого `race_status_label` не существовало).
 - **Скилл ponytail установлен** (`.agents/skills/ponytail/SKILL.md`, MIT, `DietrichGebert/ponytail`) — режим минимального полного дифа; записан в `Docs/Tools/Skills.md` (#15).
 
 ## Команды
@@ -36,16 +42,18 @@ adb install -r out/KaskadRacing-technical.apk
 - **Проверки в ране**: apksigner (v2) ✓; badging: package `com.kaskad.nightracing`, `versionCode='1'`, `minSdkVersion:'34'`, `targetSdkVersion:'36'`, `native-code: 'arm64-v8a'`; в манифесте `minSdkVersion=34`; нативные .so только `lib/arm64-v8a/`; `debuggable` не установлен (release); smoke-сцен 300 кадров без ERROR; GDScript-тесты 5/5.
 - **Скачивание**: `gh run list --repo georgblya-rgb/Klon --limit 1` → последний зелёный ран → Artifacts → `KaskadRacing-technical-android-<sha>` → `sha256sum -c` → `adb install -r` (подробно: `Docs/CI/Toolchain.md` и `DOWNLOAD.txt` в артефакте).
 
+- **Этап 2.5**: зелёный ран `49692600931` (`105026b`); APK SHA-256 `56f38a97e640fb6d03db62dbf1a4361b175c891e4475ff907fa6aa556fa6f070`, 72 017 908 байт, артефакт `KaskadRacing-technical-android-105026b7af8518b5c5d07d1f1fa6217e27d92def`.
+
 ## Следующая задача
 
-**Этап 2.5 — вертикальный сценарий прогресса (AA.7 п.3)**: свежий профиль → гонки и гарантированные чертежи → накопление Cash+Blueprints → одна атомарная покупка → рестарт и выбор машины → завершение одного полноценного спецсобытия (Y.5: состояния Announced→…→Archived, билеты cap 6 / +1 за 35 мин,AttemptId резервирует билет на commit старта, машина за обязательные узлы, звёзды — бонус; без основной энергии; артефакты: витрина «Наличные X / Y» + «Чертежи A / B» + путь к гарантированному чертежу, атомарная покупка, выбор машины, E2E headless-тест сценария). Спецсобытие — архипелаг «короткая серия» по Z.0 (абсолютные финиши, без замедления бота при отсутствии ввода). Регистрация: Spec Kit `create-new-feature.sh --short-name stage-2.5-progression`.
+**Каталог/контент (Часть 10: 36 машин, Часть 14: 6 трасс, карьера 50)** — расширение по шаблону `car_catalog.gd`/`track.gd` с тестами и CI-циклом; затем экономический аудит и −30% активного времени (AA.4/Y.3, Reports/Economy). Регистрация: Spec Kit `create-new-feature.sh --short-name <stage>` (см. `Docs/Spec/`).
 
-После этапа 2.5 по приоритету: расширение каталога (Часть 10: 36 машин, Часть 14: 6 трасс, карьера 50) → экономика/−30% (AA.4/Y.3, Reports/Economy) → **затем остановка перед аппаратной проверкой** (fps-scenario.md: Dimensity 8300-Ultra, Vulkan, Perfetto FrameTimeline — ждём владельца; эмулятор только smoke). Устройства в рантайме агента нет — всё, что требует реального телефона, остаётся UNVERIFIED.
+Затем — **остановка перед аппаратной проверкой** (fps-scenario.md: Dimensity 8300-Ultra, Vulkan, Perfetto FrameTimeline — ждём владельца; эмулятор только smoke). Устройства в рантайме агента нет — всё, что требует реального телефона, остаётся UNVERIFIED.
 
 ## Статус вех (по Y.7)
 
 - Этап 1 (Android-only репо + зелёный pipeline + APK): **Verified** (раны `49664702985`/`49684128678`).
 - Этап 2 (вертикальный срез гонки): **Implemented + CI-Verified**; аппаратный FPS-гейт: **Planned/UNVERIFIED** (нет устройства).
-- Этап 2.5 (прогресс + спецсобытие): **Planned**.
+- Этап 2.5 (прогресс + спецсобытие): **Implemented + CI-Verified** (ран `49692600931`); аппаратная часть (touch-FPS в гараже/событии): **UNVERIFIED**.
 - Каталог 36/6/50/32, визуальное ревью, экономический аудит: **Planned**.
 - Реклама: NotConfigured, кнопка видима и неактивна — **Verified** (проверка в CI Verify APK).

@@ -43,7 +43,7 @@
 - [x] T020 `tests/test_track.gd`: сэмплы/окно nearest/сектора/сетка/дистанция
 - [x] T021 `tests/test_race_flow.gd`: сборка сцены, отсчёт→RACING, движение игрока, прогресс соперников, HUD, финиш+награда, нехватка+disabled-кнопка
 - [x] T022 `tests/compile_shaders.gd` + workflow: шаги Stage-2 tests, smoke гонки, frame probe, проверки «нет рекламы» (badging/манифест/исходники), YAML валиден
-- [ ] T023 **Верификация**: зелёный прогон CI на коммите этапа — обновить Status и NEXT.md (после push)
+- [x] T023 **Верификация**: зелёный прогон CI `49684128678` на коммите `0ac7c2a` — все шаги ✓; Status и NEXT.md обновлены
 
 ## Dependencies
 

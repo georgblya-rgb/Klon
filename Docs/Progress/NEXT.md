@@ -10,6 +10,10 @@
 - CI: `.github/workflows/android-ci.yml` — закреплённые версии, импорт, smoke, тесты, ephemeral-подпись keytool, экспорт, автопроверки (apksigner/badging/ABI/debuggable), SHA-256, артефакт на 7 дней с инструкцией скачивания.
 - Документация: `Docs/CI/Toolchain.md` (версии, решение, инструкция), `Docs/Spec/*` (конституция/спецификация/план/задачи — ручной аналог Spec Kit по AD.2).
 - Установлены скиллы и инструменты по запросу владельца (2026-12-15): каталог `gamedev-skills` (82 скилла + router) в `.agents/skills/`, `android-profiler` из `github/android/skills`, **Spec Kit** (`specify` + `.specify/` + конституция + фича `specs/001-stage-1-technical-apk/` со spec/plan/tasks), **graphifyy** (`graphify extract . --code-only`). Инвентарь, статус 14 запрошенных скиллов и команды перестановки: `Docs/Tools/Skills.md`; пины каталога: `skills-lock.json`. В Git не коммитятся только сторонние копии скиллов (`.gitignore`).
+- **Этап 2 (вертикальный срез) — ВЫПОЛНЕНО, зелёный CI `49684128678` (коммит `0ac7c2a`)**: `scripts/` (profile с энергией AB.3/атомарными транзакциями/журналом requestId, ads_stub, car_body/base_car/player_car/ai_car, track со сглаженным кольцом, chase_cam, hud, touch_pad_button, thrust_scale, race), `fx/wet_road.gdshader`, `scenes/race/race.tscn`, `scenes/technical_boot` расширен (гонка/энергия/реклама-заглушка). Тесты: profile 8, track 5, race_flow 4 (async), compile_shaders, test_scripts_compile; workflow: Stage-2 tests, дым гонки 400 кадров, frame probe (p50=13.82ms p95=20.73ms FRAME_BUDGET_OK — НЕ=device FPS), проверки «нет рекламы» в Verify APK.
+- **APK этапа 2**: SHA-256 `f5eb9f2e387b21e12bc937c8af0bbc8052f4ecf5426f0031d10b6dd987a2f39a`, 71 969 673 байт, артефакт `KaskadRacing-technical-android-0ac7c2ad0efa213fa24df501edd3f97121ee640f`.
+- **Ключевые фиксы этапа 2** (уроки для продолжения): `Object.get` 2 арг — только Dictionary; в SceneTree `--script` `add_child` откладывает `_ready` до первого кадра → `await physics_frame`; ожидания в тестах по игровому времени (`race_time_s`/фазе), не по кадрам; контактное трение машин 0 (аркадные grip/brake — силами; 0.85×g≈8.3 гасил тягу); `can_sleep=false` (спящий RigidBody игнорирует силы); ручки Catmull-Rom `/6` (0.5 давали перелёт); старые 16 точек трассы давали угол 154° на старте → заменены на гладкое 15-точечное кольцо (повороты ≤39°); `root` вне дерева → `get_tree().root`; диагностика падений через `gh api …/check-runs/<job>/annotations` (логи артефактов при падении до экспорта недоступны).
+- **Скилл ponytail установлен** (`.agents/skills/ponytail/SKILL.md`, MIT, `DietrichGebert/ponytail`) — режим минимального полного дифа; записан в `Docs/Tools/Skills.md` (#15).
 
 ## Команды
 
@@ -34,11 +38,14 @@ adb install -r out/KaskadRacing-technical.apk
 
 ## Следующая задача
 
-Этап 2 — **вертикальный срез** (по спецификации, после первого APK): одна полноценная гонка на тех же закреплённых версиях — оригинальный кузов (эскиз, не чужая модель), аркадное управление и дрифт, соперники, нитро, HUD, финишный экран, сохранение; тяжёлый кейс «мокрый ночной асфальт + свет + трафик + нитро»; замер FPS на Dimensity 8300-Ultra 90+ либо пометка **UNVERIFIED** с воспроизводимым сценарием замера (без реального устройства в рантайме агента — UNVERIFIED, AC.3/AD.3).
+**Этап 2.5 — вертикальный сценарий прогресса (AA.7 п.3)**: свежий профиль → гонки и гарантированные чертежи → накопление Cash+Blueprints → одна атомарная покупка → рестарт и выбор машины → завершение одного полноценного спецсобытия (Y.5: состояния Announced→…→Archived, билеты cap 6 / +1 за 35 мин,AttemptId резервирует билет на commit старта, машина за обязательные узлы, звёзды — бонус; без основной энергии; артефакты: витрина «Наличные X / Y» + «Чертежи A / B» + путь к гарантированному чертежу, атомарная покупка, выбор машины, E2E headless-тест сценария). Спецсобытие — архипелаг «короткая серия» по Z.0 (абсолютные финиши, без замедления бота при отсутствии ввода). Регистрация: Spec Kit `create-new-feature.sh --short-name stage-2.5-progression`.
 
-Работать по Spec Kit: создать фичу `./.specify/scripts/bash/create-new-feature.sh --short-name stage-2-vertical-slice "Vertical slice"` → spec.md → plan.md → tasks.md (критерии брать из TXT, разделы этапа 2). Применять скиллы по `Docs/Tools/Skills.md`: дисциплины (physics-tuning, camera-systems, shader-programming, save-systems, performance-optimization) концептуально к Godot-коду, `android-profiler`/Perfetto — при наличии устройства; Unity-скиллы только справочно (движок не менять).
+После этапа 2.5 по приоритету: расширение каталога (Часть 10: 36 машин, Часть 14: 6 трасс, карьера 50) → экономика/−30% (AA.4/Y.3, Reports/Economy) → **затем остановка перед аппаратной проверкой** (fps-scenario.md: Dimensity 8300-Ultra, Vulkan, Perfetto FrameTimeline — ждём владельца; эмулятор только smoke). Устройства в рантайме агента нет — всё, что требует реального телефона, остаётся UNVERIFIED.
 
-## Блокеры
+## Статус вех (по Y.7)
 
-- **Нет физического устройства** у агента → аппаратный критерий 90+ FPS на Dimensity 8300-Ultra до его появления = **UNVERIFIED** (не PASS). Минимальное действие владельца (когда понадобится): выполнить `adb install -r` того же APK по SHA-256 и приложить отчёт — но это этап 2+, сейчас не требуется.
-- Unity-путь не блокер: заменён на Godot по AC.2. Вернуть Unity можно только если владелец сам добавит секреты активации в GitHub UI; это НЕ требуется для текущего этапа.
+- Этап 1 (Android-only репо + зелёный pipeline + APK): **Verified** (раны `49664702985`/`49684128678`).
+- Этап 2 (вертикальный срез гонки): **Implemented + CI-Verified**; аппаратный FPS-гейт: **Planned/UNVERIFIED** (нет устройства).
+- Этап 2.5 (прогресс + спецсобытие): **Planned**.
+- Каталог 36/6/50/32, визуальное ревью, экономический аудит: **Planned**.
+- Реклама: NotConfigured, кнопка видима и неактивна — **Verified** (проверка в CI Verify APK).

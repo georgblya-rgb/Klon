@@ -33,11 +33,17 @@ var _result_reward: Label
 var _shortage_info: Label
 var _thrust_value := 0.0
 var _thrust_nitro := false
+## Размер вьюпорта на момент сборки — вся раскладка относительная, чтобы HUD
+## и сенсорные зоны сидели в углах экрана любого телефона (не только 1920×1080).
+var _vs := Vector2(1920, 1080)
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vs = get_viewport_rect().size
+	if _vs.x < 640.0 or _vs.y < 480.0:
+		_vs = Vector2(1920, 1080)
 	_build_static_labels()
 	_build_touch_zones()
 	_build_overlays()
@@ -58,31 +64,37 @@ func _label(pos: Vector2, size_v: Vector2, text: String, font_size: int, color: 
 
 
 func _build_static_labels() -> void:
+	# Правая колонка прижата к правому краю вьюпорта (484 + 16 полей).
+	var right_x := _vs.x - 500.0
+	var bottom := _vs.y
 	build_label = _label(Vector2(16, 8), Vector2(700, 34), "ТЕХНИЧЕСКАЯ СБОРКА", 20, Color(1, 0.84, 0.2, 0.85))
 	energy_label = _label(Vector2(16, 44), Vector2(760, 34), "ЭНЕРГИЯ —", 24, Color(0.75, 0.85, 0.95))
 	# Строка режима (спецсобытие/карьера) — под энергей.
 	status_label = _label(Vector2(16, 78), Vector2(760, 34), "", 24, Color(0.55, 0.95, 0.6))
 
 	# Правый верхний блок: позиция/круг/время/сектор (асимметрия панели).
-	pos_label = _label(Vector2(1420, 12), Vector2(484, 54), "ПОЗ. 1/4", 40, Color(0.95, 0.97, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
-	lap_label = _label(Vector2(1420, 66), Vector2(484, 44), "КРУГ 1/3", 32, Color(0.8, 0.88, 0.96), HORIZONTAL_ALIGNMENT_RIGHT)
-	time_label = _label(Vector2(1420, 112), Vector2(484, 44), "0:00.0", 32, Color(0.7, 0.82, 0.9), HORIZONTAL_ALIGNMENT_RIGHT)
-	sector_label = _label(Vector2(1420, 160), Vector2(484, 40), "СЕКТОР 1 · СЛЕД. ПРЯМО", 26, Color(0.3, 0.9, 0.8), HORIZONTAL_ALIGNMENT_RIGHT)
+	pos_label = _label(Vector2(right_x, 12), Vector2(484, 54), "ПОЗ. 1/4", 40, Color(0.95, 0.97, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)
+	lap_label = _label(Vector2(right_x, 66), Vector2(484, 44), "КРУГ 1/3", 32, Color(0.8, 0.88, 0.96), HORIZONTAL_ALIGNMENT_RIGHT)
+	time_label = _label(Vector2(right_x, 112), Vector2(484, 44), "0:00.0", 32, Color(0.7, 0.82, 0.9), HORIZONTAL_ALIGNMENT_RIGHT)
+	sector_label = _label(Vector2(right_x, 160), Vector2(484, 40), "СЕКТОР 1 · СЛЕД. ПРЯМО", 26, Color(0.3, 0.9, 0.8), HORIZONTAL_ALIGNMENT_RIGHT)
 
-	# Левый низ: цифровая скорость + флаги.
-	flags_label = _label(Vector2(120, 760), Vector2(460, 40), "", 30, Color(1, 0.6, 0.2))
-	speed_label = _label(Vector2(80, 800), Vector2(420, 140), "0", 110, Color(1, 1, 1, 0.95))
-	_label(Vector2(400, 890), Vector2(180, 44), "км/ч", 34, Color(0.7, 0.8, 0.9))
+	# Левый низ: цифровая скорость + флаги (от нижнего края вьюпорта).
+	flags_label = _label(Vector2(120, bottom - 320), Vector2(460, 40), "", 30, Color(1, 0.6, 0.2))
+	speed_label = _label(Vector2(80, bottom - 280), Vector2(420, 140), "0", 110, Color(1, 1, 1, 0.95))
+	_label(Vector2(400, bottom - 190), Vector2(180, 44), "км/ч", 34, Color(0.7, 0.8, 0.9))
 
-	# Вертикальная сегментная шкала тяги — у самого левого края.
+	# Вертикальная сегментная шкала тяги — у самого левого края, вертикально по центру.
 	thrust = ThrustScale.new()
-	thrust.position = Vector2(24, 430)
+	thrust.position = Vector2(24, _vs.y * 0.5 - 160)
 	thrust.size = Vector2(34, 320)
 	thrust.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(thrust)
 
-	# Центральный отсчёт.
-	countdown_label = _label(Vector2(660, 380), Vector2(600, 220), "", 150, Color(1, 0.9, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
+	# Центральный отсчёт (по центру вьюпорта).
+	countdown_label = _label(
+		Vector2((_vs.x - 600.0) * 0.5, (_vs.y - 220.0) * 0.5 - 40.0),
+		Vector2(600, 220), "", 150, Color(1, 0.9, 0.3), HORIZONTAL_ALIGNMENT_CENTER
+	)
 	countdown_label.visible = false
 
 
@@ -95,17 +107,20 @@ func _add_touch(action: String, text: String, pos: Vector2, sz: Vector2, color: 
 
 
 func _build_touch_zones() -> void:
-	# Слева — руль, справа — газ/тормоз/нитро; в нижних углах (без выреза/жестов).
-	_add_touch("steer_left", "◀", Vector2(40, 880), Vector2(170, 170), Color(0.3, 0.7, 0.95))
-	_add_touch("steer_right", "▶", Vector2(230, 880), Vector2(170, 170), Color(0.3, 0.7, 0.95))
-	_add_touch("brake", "ТОРМОЗ", Vector2(1430, 890), Vector2(170, 160), Color(0.9, 0.35, 0.3))
-	_add_touch("throttle", "ГАЗ", Vector2(1630, 850), Vector2(230, 200), Color(0.3, 0.9, 0.55))
-	_add_touch("nitro", "НИТРО", Vector2(1690, 630), Vector2(170, 170), Color(1, 0.6, 0.15))
+	# Слева — руль, справа — газ/тормоз/нитро; в НИЖНИХ УГЛАХ актуального
+	# вьюпорта (раньше координаты были жёстко под 1920×1080 — на телефоне
+	# кнопки висели в середине экрана).
+	var bottom := _vs.y
+	_add_touch("steer_left", "◀", Vector2(40, bottom - 200), Vector2(170, 170), Color(0.3, 0.7, 0.95))
+	_add_touch("steer_right", "▶", Vector2(230, bottom - 200), Vector2(170, 170), Color(0.3, 0.7, 0.95))
+	_add_touch("throttle", "ГАЗ", Vector2(_vs.x - 290, bottom - 230), Vector2(230, 200), Color(0.3, 0.9, 0.55))
+	_add_touch("brake", "ТОРМОЗ", Vector2(_vs.x - 490, bottom - 190), Vector2(170, 160), Color(0.9, 0.35, 0.3))
+	_add_touch("nitro", "НИТРО", Vector2(_vs.x - 230, bottom - 450), Vector2(170, 170), Color(1, 0.6, 0.15))
 
 	# Малая кнопка mid-track рестарта (последний якорь, без засчёта финиша).
 	var restart := Button.new()
 	restart.text = "⟲ РЕСТАРТ"
-	restart.position = Vector2(880, 16)
+	restart.position = Vector2((_vs.x - 220.0) * 0.5, 16)
 	restart.size = Vector2(220, 56)
 	restart.focus_mode = Control.FOCUS_NONE
 	restart.add_theme_font_size_override("font_size", 24)
@@ -142,7 +157,7 @@ func _panel_label(parent: Control, text: String, font_size: int, color: Color) -
 
 func _build_overlays() -> void:
 	# --- Финишный экран ---
-	result_panel = _make_panel(Vector2(960, 540), Vector2(780, 560))
+	result_panel = _make_panel(_vs * 0.5, Vector2(780, 560))
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 14)
 	result_panel.add_child(vbox)
@@ -169,7 +184,7 @@ func _build_overlays() -> void:
 	row.add_child(menu)
 
 	# --- Экран нехватки энергии (AA.5/AB.4) ---
-	shortage_panel = _make_panel(Vector2(960, 540), Vector2(760, 470))
+	shortage_panel = _make_panel(_vs * 0.5, Vector2(760, 470))
 	var vbox2 := VBoxContainer.new()
 	vbox2.add_theme_constant_override("separation", 12)
 	shortage_panel.add_child(vbox2)

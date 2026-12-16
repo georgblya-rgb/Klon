@@ -46,6 +46,9 @@ func _build_ui() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Нижняя панель старта вне скролла — кнопки гонки ВИДНЫ сразу на телефоне
+	# (раньше были в конце прокрутки, под36 машинами и событием).
+	scroll.offset_bottom = -124
 	add_child(scroll)
 
 	var root := VBoxContainer.new()
@@ -55,13 +58,16 @@ func _build_ui() -> void:
 
 	var title := Label.new()
 	title.text = "ГАРАЖ · «Каскад: Ночные заезды» · ТЕХНИЧЕСКАЯ СБОРКА (не финальная игра)"
-	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_font_size_override("font_size", 26)
 	root.add_child(title)
 
 	_stats = Label.new()
+	_stats.add_theme_font_size_override("font_size", 24)
+	_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_stats)
 
 	_energy = Label.new()
+	_energy.add_theme_font_size_override("font_size", 24)
 	root.add_child(_energy)
 
 	var ads_row := HBoxContainer.new()
@@ -75,8 +81,8 @@ func _build_ui() -> void:
 	root.add_child(ads_row)
 
 	var cars_title := Label.new()
-	cars_title.text = "— МАШИНЫ —"
-	cars_title.add_theme_font_size_override("font_size", 16)
+	cars_title.text = "— МАШИНЫ (36) —"
+	cars_title.add_theme_font_size_override("font_size", 24)
 	root.add_child(cars_title)
 
 	_cars_box = VBoxContainer.new()
@@ -85,10 +91,11 @@ func _build_ui() -> void:
 
 	var ev_title := Label.new()
 	ev_title.text = "— СПЕЦСОБЫТИЕ (Y.5) —"
-	ev_title.add_theme_font_size_override("font_size", 16)
+	ev_title.add_theme_font_size_override("font_size", 24)
 	root.add_child(ev_title)
 
 	_event_info = Label.new()
+	_event_info.add_theme_font_size_override("font_size", 22)
 	_event_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_event_info)
 
@@ -100,21 +107,49 @@ func _build_ui() -> void:
 	root.add_child(_event_buttons)
 
 	_status = Label.new()
+	_status.add_theme_font_size_override("font_size", 22)
 	_status.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_status)
 
-	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation", 8)
-	var race_btn := Button.new()
-	race_btn.text = "КАРЬЕРА · СОБЫТИЕ 1/50"
-	race_btn.pressed.connect(_on_career_race)
-	_career_btn = race_btn
-	nav.add_child(race_btn)
-	var boot_btn := Button.new()
-	boot_btn.text = "НАЗАД"
-	boot_btn.pressed.connect(func() -> void: get_tree().change_scene_to_file(BOOT_SCENE))
-	nav.add_child(boot_btn)
-	root.add_child(nav)
+	_build_bottom_bar()
+
+
+## Нижняя панель ВНЕ скролла: старт гонки всегда на виду (один тап).
+func _build_bottom_bar() -> void:
+	var bar := HBoxContainer.new()
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.anchor_right = 1.0
+	bar.offset_top = -116.0
+	bar.offset_bottom = -10.0
+	bar.offset_left = 12.0
+	bar.offset_right = -12.0
+	bar.add_theme_constant_override("separation", 12)
+	add_child(bar)
+
+	var quick := Button.new()
+	quick.text = "▶ БЫСТРАЯ ГОНКА"
+	quick.focus_mode = Control.FOCUS_NONE
+	quick.add_theme_font_size_override("font_size", 26)
+	quick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quick.pressed.connect(_on_quick_race)
+	bar.add_child(quick)
+
+	_career_btn = Button.new()
+	_career_btn.text = "КАРЬЕРА · СОБЫТИЕ 1/50"
+	_career_btn.focus_mode = Control.FOCUS_NONE
+	_career_btn.add_theme_font_size_override("font_size", 26)
+	_career_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_career_btn.pressed.connect(_on_career_race)
+	bar.add_child(_career_btn)
+
+	var back := Button.new()
+	back.text = "НАЗАД"
+	back.focus_mode = Control.FOCUS_NONE
+	back.add_theme_font_size_override("font_size", 26)
+	back.pressed.connect(func() -> void: get_tree().change_scene_to_file(BOOT_SCENE))
+	bar.add_child(back)
 
 
 # --- Обновление -------------------------------------------------------------
@@ -163,6 +198,7 @@ func _rebuild_cars() -> void:
 			str(car.get("name", car_id)), str(car.get("class", "?")),
 			" · ВЫБРАНА" if selected else (" · ВЛАДЕЮ" if owned else ""),
 		]
+		head.add_theme_font_size_override("font_size", 24)
 		v.add_child(head)
 		var grant := str(car.get("grant", ""))
 		if grant == "purchase" and not owned:
@@ -171,15 +207,22 @@ func _rebuild_cars() -> void:
 			var have_b := int(Profile.blueprints.get(car_id, 0))
 			var sum := Label.new()
 			sum.text = "Наличные: %d / %d · Чертежи: %d / %d" % [Profile.cash, price_c, have_b, price_b]
+			sum.add_theme_font_size_override("font_size", 22)
 			v.add_child(sum)
 			var src := Label.new()
-			src.text = "Путь к чертежам: %s" % str(car.get("source", "—"))
+			var src_text := str(car.get("source", ""))
+			if src_text == "":
+				src_text = "Гарантированный путь: чертежи из спецсобытий, карьеры и ежедневных наград (спека 10.4)"
+			src.text = "Путь к чертежам: %s" % src_text
+			src.add_theme_font_size_override("font_size", 20)
 			src.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			v.add_child(src)
 			var buy := Button.new()
 			var can: bool = Profile.cash >= price_c and have_b >= price_b
 			buy.text = "КУПИТЬ" if can else "КУПИТЬ (не хватает ресурсов)"
 			buy.disabled = not can
+			buy.focus_mode = Control.FOCUS_NONE
+			buy.add_theme_font_size_override("font_size", 24)
 			buy.pressed.connect(func() -> void: _on_buy(car_id))
 			v.add_child(buy)
 		elif grant == "event" and not owned:
@@ -192,11 +235,18 @@ func _rebuild_cars() -> void:
 		if owned and not selected:
 			var sel := Button.new()
 			sel.text = "ВЫБРАТЬ"
+			sel.focus_mode = Control.FOCUS_NONE
+			sel.add_theme_font_size_override("font_size", 24)
 			sel.pressed.connect(func() -> void: _on_select(car_id))
 			v.add_child(sel)
 		if owned:
 			var specs := Label.new()
-			specs.text = "Скорость %s · Разгон %s" % [str(car.get("maxSpeed", "?")), str(car.get("accel", "?"))]
+			specs.text = "Макс. %d км/ч · 0-100: %s с · л.с. %d" % [
+				roundi(float(car.get("maxSpeed", 0.0)) * 3.6),
+				str(car.get("zeroToHundred", "?")),
+				int(car.get("hp", 0)),
+			]
+			specs.add_theme_font_size_override("font_size", 20)
 			v.add_child(specs)
 		_cars_box.add_child(panel)
 
@@ -238,6 +288,7 @@ func _rebuild_event() -> void:
 			i + 1, str(node["title"]), int(node["targetPlace"]),
 			int(node["cash"]), int(node["blueprints"]), star_txt,
 		]
+		lbl.add_theme_font_size_override("font_size", 20)
 		_nodes_box.add_child(lbl)
 
 	_add_event_button("УЧАСТВОВАТЬ", st == "EntryOpen", _on_register)
@@ -256,6 +307,8 @@ func _add_event_button(text: String, visible_: bool, handler: Callable) -> void:
 		return
 	var b := Button.new()
 	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 24)
 	b.pressed.connect(handler)
 	_event_buttons.add_child(b)
 
@@ -331,6 +384,14 @@ func _on_restart_event() -> void:
 	var r: Dictionary = events.restart_from_archive(Profile.now())
 	_msg = "Новая попытка события открыта (прошлая сохранена в журнале)" if bool(r.get("ok", false)) else "Повтор: %s" % str(r.get("reason", "—"))
 	call_deferred("refresh")
+
+
+func _on_quick_race() -> void:
+	# Чистая быстрая гонка: без карьерного индекса и без pending события.
+	if str(Profile.event_state.get("pendingAttempt", "")) != "":
+		events.cancel_attempt(Profile.now())
+	Profile.pending_career_idx = -1
+	get_tree().change_scene_to_file(RACE_SCENE)
 
 
 func _on_career_race() -> void:

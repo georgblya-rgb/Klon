@@ -3,7 +3,7 @@ extends Node3D
 ## вертикальный срез (этап 2): меню гонки, панель энергии с отключённой
 ## кнопкой «Восстановить за рекламу» (AB.4/AA.5 — без обработчика и сети).
 
-@onready var marker: MeshInstance3D = $Marker
+@onready var marker: Node3D = $Marker
 @onready var fps_label: Label = $UI/FpsLabel
 @onready var info_label: Label = $UI/InfoLabel
 @onready var race_button: Button = $UI/RaceButton
@@ -21,6 +21,10 @@ func _ready() -> void:
 		"«Каскад: Ночные заезды» · v%s · Godot %s.%s.%s\n" % [version, v.major, v.minor, v.patch]
 		+ "Android APK · minSdk 34 · arm64-v8a · ТЕХНИЧЕСКАЯ СБОРКА (не финальная игра)"
 	)
+	# Вместо технического куба — процедурная машина среза (оригинальный силуэт,
+	# только примитивы Godot): на стартовом экране сразу видно будущую игру.
+	if marker.get_child_count() == 0:
+		CarBody.build(marker, Color(0.18, 0.85, 0.8), true)
 	race_button.text = "ГАРАЖ И СТАРТ"
 	race_button.pressed.connect(_on_race_pressed)
 	reset_button.pressed.connect(_on_reset_pressed)

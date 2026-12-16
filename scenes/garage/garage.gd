@@ -13,6 +13,7 @@ var _status: Label
 var _stats: Label
 var _energy: Label
 var _event_info: Label
+var _career_btn: Button
 var _cars_box: VBoxContainer
 var _nodes_box: VBoxContainer
 var _event_buttons: HBoxContainer
@@ -105,8 +106,9 @@ func _build_ui() -> void:
 	var nav := HBoxContainer.new()
 	nav.add_theme_constant_override("separation", 8)
 	var race_btn := Button.new()
-	race_btn.text = "БЫСТРАЯ ГОНКА (карьера)"
+	race_btn.text = "КАРЬЕРА · СОБЫТИЕ 1/50"
 	race_btn.pressed.connect(_on_career_race)
+	_career_btn = race_btn
 	nav.add_child(race_btn)
 	var boot_btn := Button.new()
 	boot_btn.text = "НАЗАД"
@@ -120,12 +122,18 @@ func _build_ui() -> void:
 func refresh() -> void:
 	if _stats == null:
 		return
-	_stats.text = "НАЛИЧНЫЕ: %d · ЧЕРТЕЖИ (Каскад-Дельта): %d · ВЛАДЕНИЙ: %d · ВЫБРАНА: %s" % [
+	var next_c := CareerService.next_event_idx(Profile.career_progress)
+	_stats.text = "НАЛИЧНЫЕ: %d · ЧЕРТЕЖИ: %d · ВЛАДЕНИЙ: %d · ВЫБРАНА: %s\nКАРЬЕРА: %d/50 · звёзд %d/150 · следующее: %s" % [
 		Profile.cash,
 		int(Profile.blueprints.get(CarCatalog.DELTA_ID, 0)),
 		Profile.owned_cars.size(),
 		Profile.selected_car_id,
+		Profile.career_progress.size(),
+		CareerService.total_stars(Profile.career_progress),
+		("событие %d (глава %d)" % [next_c + 1, next_c / 10 + 1]) if next_c >= 0 else "ВСЕ ПРОЙДЕНО",
 	]
+	_career_btn.text = ("КАРЬЕРА · СОБЫТИЕ %d/50" % (next_c + 1)) if next_c >= 0 else "КАРЬЕРА ПРОЙДЕНА"
+	_career_btn.disabled = next_c < 0
 	Profile.catch_up_regen(Profile.now())
 	var nxt := Profile.seconds_to_next()
 	if nxt > 0:
@@ -326,7 +334,12 @@ func _on_restart_event() -> void:
 
 
 func _on_career_race() -> void:
-	# Пending события не должен утащить карьерную гонку в event-режим (R3.1).
+	# Pending события не должен утащить карьерную гонку в event-режим (R3.1).
 	if str(Profile.event_state.get("pendingAttempt", "")) != "":
 		events.cancel_attempt(Profile.now())
+	var next_c := CareerService.next_event_idx(Profile.career_progress)
+	if next_c < 0:
+		_msg = "Карьера пройдена — все 50 событий"
+		return
+	Profile.pending_career_idx = next_c
 	get_tree().change_scene_to_file(RACE_SCENE)

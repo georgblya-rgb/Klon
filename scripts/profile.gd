@@ -38,6 +38,10 @@ var race_start_journal: Array[Dictionary] = []
 var selected_car_id: String = ""
 ## Состояние спецсобытия (Y.5): инстанс, статус, билеты, прогресс, ledger.
 var event_state: Dictionary = {}
+## Прогресс карьеры: {idx: звёзды} (Часть 9). pending_career_idx — одноразовый
+## мост гараж→гонка (в сейв не пишется).
+var career_progress: Dictionary = {}
+var pending_career_idx := -1
 var _pending_start_id: String = ""
 
 
@@ -175,6 +179,37 @@ func grant_race_rewards(pos: int, lap_ms: int) -> Dictionary:
 
 
 ## Атомарная покупка: все проверки ДО любых списаний; при отказе — ничего не изменено.
+## Итог карьерного события (Часть 9): условие не выполнено (stars=0) — без награды;
+## иначе cash события + гарантированные чертежи + запись звёзд (максимум) +
+## машина-веха (или компенсация, если уже в гараже). Идемпотентно по max звёзд.
+func complete_career_event(idx: int, stars: int, cash_reward: int, car_id: String) -> Dictionary:
+	var key := str(idx)
+	var prev := int(career_progress.get(key, 0))
+	var out := {"ok": false, "stars": 0, "cash": 0, "blueprints": 0, "car": false, "compensation": 0}
+	if stars <= 0:
+		return out
+	career_progress[key] = maxi(prev, stars)
+	out["ok"] = true
+	out["stars"] = stars
+	if prev == 0:  # первое прохождение — награда; повтор без дубля денег
+		out["cash"] = cash_reward
+		cash += cash_reward
+		blueprints[SLICE_CAR_ID] = int(blueprints.get(SLICE_CAR_ID, 0)) + BLUEPRINTS_PER_RACE
+		out["blueprints"] = BLUEPRINTS_PER_RACE
+		races_played += 1
+		if car_id != "":
+			if owned_cars.has(car_id):
+				out["compensation"] = CarCatalog.EVENT_COMPENSATION_CASH
+				cash += CarCatalog.EVENT_COMPENSATION_CASH
+				out["cash"] += CarCatalog.EVENT_COMPENSATION_CASH
+			else:
+				owned_cars.append(car_id)
+				out["car"] = true
+		save_now()
+		profile_changed.emit()
+	return out
+
+
 func try_purchase_car(car_id: String) -> Dictionary:
 	var nt := now()
 	var car: Dictionary = CarCatalog.get_car(car_id)
@@ -220,6 +255,8 @@ func reset_profile() -> void:
 	race_start_journal = []
 	selected_car_id = ""
 	event_state = _default_event_state()
+	career_progress = {}
+	pending_career_idx = -1
 	_pending_start_id = ""
 	_ensure_roster()
 	save_now()
@@ -243,6 +280,7 @@ func capture_state() -> Dictionary:
 		"pendingStartId": _pending_start_id,
 		"selectedCarId": selected_car_id,
 		"eventState": event_state.duplicate(true),
+		"careerProgress": career_progress.duplicate(true),
 	}
 
 
@@ -296,6 +334,11 @@ func apply_state(data: Dictionary) -> void:
 		event_state["tickets"] = tickets
 		event_state["pendingAttempt"] = ""
 		event_state["pendingNode"] = -1
+	career_progress = {}
+	var cp: Variant = data.get("careerProgress", {})
+	if cp is Dictionary:
+		for k: Variant in (cp as Dictionary):
+			career_progress[str(k)] = int((cp as Dictionary)[k])
 	# Ростер: подарок и валидный выбор.
 	_ensure_roster()
 

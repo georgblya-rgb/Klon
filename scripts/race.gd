@@ -16,6 +16,7 @@ const MENU_SCENE := "res://scenes/garage/garage.tscn"
 var phase: Phase = Phase.BLOCKED
 var track: Track
 var track_variant := 0  # индекс Track.VARIANTS (карьера задаёт)
+var career_idx := -1  # событие карьеры (Часть 9), -1 = быстрая гонка
 var prof: ProfileService
 var player: PlayerCar
 var rivals: Array[AiCar] = []
@@ -53,6 +54,12 @@ func _ready() -> void:
 	event_mode = pending_evt != ""
 	if event_mode:
 		event_node_idx = int(prof.event_state.get("pendingNode", -1))
+	# Карьера: одноразовый мост из гаража; трасса события — вариант из спеки.
+	career_idx = prof.pending_career_idx
+	prof.pending_career_idx = -1
+	if career_idx >= 0:
+		var cev: Dictionary = CareerService.event_at(career_idx)
+		track_variant = int(cev.get("trackVariant", 0))
 	_build_environment()
 	track = Track.new()
 	track.variant_idx = track_variant
@@ -241,6 +248,21 @@ func _on_player_finished() -> void:
 			"event": true,
 			"completed": bool(eres.get("completed", false)),
 			"stars": int(eres.get("stars", 0)),
+		}
+	elif career_idx >= 0:
+		# Карьера (Часть 9): условие по позиции → звёзды, награда события,
+		# машина-веха; повтор без дубля денег (max звёзд в профиле).
+		var cev: Dictionary = CareerService.event_at(career_idx)
+		var stars := CareerService.stars_for(_rank, int(cev.get("targetPlace", 0)))
+		var cres: Dictionary = prof.complete_career_event(
+			career_idx, stars, int(cev.get("cash", 0)), str(cev.get("carReward", "")),
+		)
+		reward = {
+			"cash": int(cres.get("cash", 0)),
+			"blueprints": int(cres.get("blueprints", 0)),
+			"career": true,
+			"stars": stars,
+			"completed": bool(cres.get("ok", false)),
 		}
 	else:
 		reward = prof.grant_race_rewards(_rank, _best_lap_ms)

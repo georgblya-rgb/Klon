@@ -2,6 +2,7 @@ extends SceneTree
 ## Тест процедурного звука (spec-006 M3 / AC-3, Часть 16): генерация PCM без
 ## ассетов, шины Music/SFX, петли, SFX/джинглы, ducking, настройки с сохранением.
 const F := "user://t_sound.json"
+const SETTINGS := "user://audio_settings.json"
 
 
 func _frames(n: int) -> void:
@@ -41,7 +42,7 @@ func _init() -> void:
 	all_ok = _check(absf(mb - linear_to_db(0.55)) < 0.05, "шина Music ≈ -5.2 dB") and all_ok
 	var sb := AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX"))
 	all_ok = _check(absf(sb - linear_to_db(0.40)) < 0.05, "шина SFX ≈ -8 dB") and all_ok
-	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(F))
+	var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(SETTINGS))
 	all_ok = _check(saved is Dictionary
 		and absf(float((saved as Dictionary).get("music", 0)) - 55.0) < 0.01
 		and absf(float((saved as Dictionary).get("sfx", 0)) - 40.0) < 0.01,
@@ -115,5 +116,7 @@ func _init() -> void:
 	sm2.call("set_sfx_volume", 80.0)
 	sm2.free()
 	_cleanup()
+	if FileAccess.file_exists(SETTINGS):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS))
 	print("ALL: ", "OK" if all_ok else "FAIL")
 	quit(0 if all_ok else 1)

@@ -151,6 +151,20 @@ func test_player_drives_and_rivals_progress() -> bool:
 			" roadLen=", race.track.road_length(), " halfW=", race.track.half_w())
 		print("   sample479=", race.track.point_at(479), " sample474=", race.track.point_at(474),
 			" sample473=", race.track.point_at(473), " sample0=", race.track.point_at(0))
+		# Реплицируем цикл стен track.gd — какой сегмент оказался у старта?
+		var tr: Track = race.track
+		var n_s: int = tr.sample_count()
+		var wi := 0
+		while wi < n_s:
+			var wi2: int = (wi + 10) % n_s
+			for side: float in [-1.0, 1.0]:
+				var aa: Vector3 = tr.point_at(wi) + tr.right_at(wi) * (tr.half_w() + 0.45) * side
+				var bb: Vector3 = tr.point_at(wi2) + tr.right_at(wi2) * (tr.half_w() + 0.45) * side
+				var mm: Vector3 = (aa + bb) * 0.5
+				if absf(mm.x) < 25.0 and absf(mm.z) < 25.0:
+					print("   seg i=", wi, " side=", side, " a=", aa, " b=", bb, " mid=", mm,
+						" len=", aa.distance_to(bb))
+			wi += 10
 		var walls: Node = race.track.get_node("Walls")
 		for ch in walls.get_children():
 			if ch is CollisionShape3D:

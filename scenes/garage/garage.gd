@@ -28,6 +28,7 @@ var _music_slider: HSlider
 var _sfx_slider: HSlider
 var _scheme_opt: OptionButton
 var _sens_slider: HSlider
+var _gfx_opt: OptionButton
 var _slot_btns: Array[Button] = []
 var _swatch_hex: Array[String] = []
 var _swatch_btns: Array[Button] = []
@@ -197,6 +198,43 @@ func _build_ui() -> void:
 	_mk_check(ctl2, "Инверсия", ControlSettings.invert, "invert")
 	_mk_check(ctl2, "Вибрация", ControlSettings.vibration, "vibration")
 	_mk_check(ctl2, "Сильная вибрация", ControlSettings.vibration_strong, "strong")
+
+	# Графика (spec-007 G1 / AA.2): пресет, авто-разрешение под90 FPS, счётчик.
+	var gfx_row := HBoxContainer.new()
+	gfx_row.name = "GraphicsRow"
+	gfx_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gfx_row.add_theme_constant_override("separation", 16)
+	root.add_child(gfx_row)
+	var gfx_col := VBoxContainer.new()
+	gfx_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gfx_lbl := Label.new()
+	gfx_lbl.text = "Графика"
+	gfx_lbl.add_theme_font_size_override("font_size", 20)
+	gfx_col.add_child(gfx_lbl)
+	_gfx_opt = OptionButton.new()
+	_gfx_opt.focus_mode = Control.FOCUS_NONE
+	for pn: String in QualityManager.PRESET_NAMES:
+		_gfx_opt.add_item(pn)
+	_gfx_opt.select(clampi(QualityManager.preset, 0, QualityManager.PRESET_NAMES.size() - 1))
+	_gfx_opt.item_selected.connect(_on_gfx_selected)
+	gfx_col.add_child(_gfx_opt)
+	gfx_row.add_child(gfx_col)
+	var auto_chk := Button.new()
+	auto_chk.toggle_mode = true
+	auto_chk.focus_mode = Control.FOCUS_NONE
+	auto_chk.text = "Авто-FPS90"
+	auto_chk.add_theme_font_size_override("font_size", 20)
+	auto_chk.button_pressed = QualityManager.auto_scale
+	auto_chk.toggled.connect(_on_gfx_auto)
+	gfx_row.add_child(auto_chk)
+	var fps_chk := Button.new()
+	fps_chk.toggle_mode = true
+	fps_chk.focus_mode = Control.FOCUS_NONE
+	fps_chk.text = "FPS-счётчик"
+	fps_chk.add_theme_font_size_override("font_size", 20)
+	fps_chk.button_pressed = QualityManager.show_fps
+	fps_chk.toggled.connect(_on_gfx_fps)
+	gfx_row.add_child(fps_chk)
 
 	# Тюнинг (Часть13): слоты апгрейдов, визуал, setup-слайдеры.
 	var tune_col := VBoxContainer.new()
@@ -619,6 +657,28 @@ func _on_scheme_selected(idx: int) -> void:
 		ControlSettings.save_settings()
 		_msg = "Схема: %s" % str(ControlSettings.SCHEME_NAMES[ControlSettings.scheme])
 		refresh()
+
+
+func _on_gfx_selected(idx: int) -> void:
+	if idx >= 0 and idx < QualityManager.PRESET_NAMES.size():
+		QualityManager.preset = idx
+		QualityManager.save_settings()
+		_msg = "Графика: %s" % str(QualityManager.PRESET_NAMES[idx])
+		refresh()
+
+
+func _on_gfx_auto(v: bool) -> void:
+	QualityManager.auto_scale = v
+	QualityManager.save_settings()
+	_msg = "Авто-FPS90: %s" % ("вкл" if v else "выкл")
+	refresh()
+
+
+func _on_gfx_fps(v: bool) -> void:
+	QualityManager.show_fps = v
+	QualityManager.save_settings()
+	_msg = "FPS-счётчик: %s" % ("вкл" if v else "выкл")
+	refresh()
 
 
 func _on_sens_changed(v: float) -> void:

@@ -18,6 +18,7 @@ func _initialize() -> void:
 		"res://scripts/sound_manager.gd",
 		"res://scripts/control_settings.gd",
 		"res://scripts/tuning.gd",
+		"res://scripts/quality_manager.gd",
 		"res://scripts/touch_pad_button.gd",
 		"res://scripts/thrust_scale.gd",
 		"res://scripts/race.gd",

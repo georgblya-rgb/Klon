@@ -58,6 +58,10 @@ var event_mode: bool = false
 var event_node_idx: int = -1
 var pause_overlay: PauseOverlay
 var _paused: bool = false
+## Авто-разрешение (spec-007 G1): EMA FPS и таймер шага + FPS-счётчик.
+var _fps_ema: float = 90.0
+var _res_timer_s: float = 0.0
+var _fps_label: Label = null
 
 
 func _ready() -> void:
@@ -117,6 +121,22 @@ func _ready() -> void:
 	hud = RaceHud.new()
 	hud.name = "Hud"
 	layer.add_child(hud)
+
+	# Стартовое разрешение3D по пресету + FPS-счётчик (spec-007 G1).
+	get_window().scaling_3d_scale = QualityManager.current_scale()
+	_fps_label = Label.new()
+	_fps_label.name = "FpsLabel"
+	_fps_label.add_theme_font_size_override("font_size", 22)
+	_fps_label.add_theme_color_override("font_color", Color(0.6, 1.0, 0.7))
+	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_fps_label.anchor_left = 1.0
+	_fps_label.anchor_right = 1.0
+	_fps_label.offset_left = -220.0
+	_fps_label.offset_right = -12.0
+	_fps_label.offset_top = 10.0
+	_fps_label.offset_bottom = 42.0
+	_fps_label.visible = QualityManager.show_fps
+	layer.add_child(_fps_label)
 	hud.restart_requested.connect(_on_restart_requested)
 	hud.retry_requested.connect(_on_retry)
 	hud.menu_requested.connect(_on_menu)
@@ -178,25 +198,28 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
 	var env := Environment.new()
+	# Ночное небо города: глубокий синий горизонт + городской тёплый подсвет.
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.012, 0.018, 0.035)
+	env.background_color = Color(0.010, 0.014, 0.032)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.32, 0.4, 0.52)
-	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.05, 0.07, 0.1)
-	env.fog_density = 0.004
+	env.ambient_light_color = Color(0.30, 0.38, 0.56)
+	env.ambient_light_energy = 0.60
+	# Пресет-постобработка (spec-007 G1): ACES, glow/бум для неона, туман, контраст.
+	QualityManager.apply_environment(env)
 	we.environment = env
 	add_child(we)
 
-	# Тусклый лунный источник без теней (бюджет mobile; контакт-тени — дальше по AA.3).
+	# Луна: тени кузовов включаются с пресета High (бюджет mobile).
 	var moon := DirectionalLight3D.new()
 	moon.name = "Moon"
 	moon.rotation_degrees = Vector3(-52, 40, 0)
 	moon.light_color = Color(0.55, 0.66, 0.85)
-	moon.light_energy = 0.35
-	moon.shadow_enabled = false
+	moon.light_energy = 0.45 if QualityManager.shadows_enabled() else 0.35
+	moon.shadow_enabled = QualityManager.shadows_enabled()
+	if moon.shadow_enabled:
+		moon.directional_shadow_max_distance = 120.0
+		moon.directional_shadow_split_1 = 0.12
+		moon.directional_shadow_split_2 = 0.30
 	add_child(moon)
 
 
@@ -279,6 +302,25 @@ func _set_cars_held(held: bool) -> void:
 		c.set_physics_process(not held)
 	for c in traffic:
 		c.set_physics_process(not held)
+
+
+func _process(dt: float) -> void:
+	# Динамическое разрешение под90 FPS (AA.2): EMA FPS → scaling_3d_scale
+	# в границах пресета, шаг каждые0.5с. Без авто — фикс верхней границы.
+	if dt <= 0.0:
+		return
+	_fps_ema = lerpf(_fps_ema, 1.0 / dt, 0.04)
+	if _fps_label != null and _fps_label.visible:
+		_fps_label.text = "%d FPS · x%.2f" % [int(_fps_ema + 0.5), get_window().scaling_3d_scale]
+	_res_timer_s += dt
+	if _res_timer_s < 0.5:
+		return
+	_res_timer_s = 0.0
+	var vp := get_window()
+	if QualityManager.auto_scale:
+		vp.scaling_3d_scale = QualityManager.auto_step(_fps_ema, vp.scaling_3d_scale)
+	else:
+		vp.scaling_3d_scale = QualityManager.scale_max()
 
 
 func _physics_process(dt: float) -> void:

@@ -15,6 +15,8 @@ var brake_scale := 1.0
 
 ## Последнее прочитанное значение газа — для шкалы тяги HUD.
 var last_throttle: float = 0.0
+## Сглаженный руль наклона (схема «Наклон»).
+var _tilt_steer: float = 0.0
 
 
 func _input_strength(action: String) -> float:
@@ -38,8 +40,11 @@ func _physics_process(dt: float) -> void:
 	var brake := clampf(_input_strength("brake"), 0.0, 1.0)
 	var steer := clampf(_input_strength("steer_right") - _input_strength("steer_left"), -1.0, 1.0)
 	if ControlSettings.scheme == "tilt":
-		# Наклон устройства: крен вбок = руль (Часть7).
-		steer = clampf(Input.get_accelerometer().x / 9.8, -1.0, 1.0)
+		# Наклон устройства (Часть7): знак сенсора + мёртвая зона — в
+		# tilt_to_steer, здесь сглаживание от дрожания рук.
+		var raw := ControlSettings.tilt_to_steer(Input.get_accelerometer().x)
+		_tilt_steer = lerpf(_tilt_steer, raw, clampf(dt * 12.0, 0.0, 1.0))
+		steer = _tilt_steer
 	elif ControlSettings.scheme == "wheel":
 		steer = ControlSettings.wheel_value  # слайдер-руль из HUD
 	steer = ControlSettings.apply_steer(steer)  # чувствительность + инверсия

@@ -38,8 +38,11 @@ func _init() -> void:
 	all_ok = _check(ControlSettings.apply_steer(0.8) < 0.0, "инверсия меняет знак") and all_ok
 	ControlSettings.invert = false
 	ControlSettings.sensitivity = 1.0
-	# Наклон: крен 4.9 м/с² ≈ 0.5 руля.
-	all_ok = _check(absf(ControlSettings.steer_from_tilt(4.9) - 0.5) < 0.01, "наклон: 4.9 м/с² → 0.5") and all_ok
+	# Наклон: чтение «вверх прибора» — крен вправо = −4.9 м/с² → +0.5 руля;
+	# мёртвая зона отсекает шум держания.
+	all_ok = _check(absf(ControlSettings.steer_from_tilt(-4.9) - 0.5) < 0.01, "наклон вправо: −4.9 → +0.5 руля") and all_ok
+	all_ok = _check(ControlSettings.tilt_to_steer(0.05) == 0.0, "наклон: мёртвая зона шума") and all_ok
+	all_ok = _check(ControlSettings.tilt_to_steer(-9.8) > 0.99, "крен вправо (−9.8) → руль вправо (+1)") and all_ok
 
 	# Сохранение/загрузка настроек.
 	ControlSettings.scheme = "wheel"

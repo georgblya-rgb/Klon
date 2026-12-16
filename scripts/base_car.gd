@@ -219,7 +219,11 @@ func apply_arcade_forces(dt: float, throttle: float, brake: float, steer: float,
 
 	var speed_fade := clampf(1.0 - absf(v_fwd) / 85.0, 0.4, 1.0)
 	var dir_sign: float = 1.0 if v_fwd >= -0.5 else -1.0
-	var desired_yaw: float = steer * 1.9 * speed_fade * dir_sign * (0.55 + 0.45 * clampf(absf(v_fwd) / 14.0, 0.0, 1.0))
+	# Знак руля (аппаратная проверка беты): steer +1 = вправо, а положительный
+	# yaw в Godot (+Y вверх, правило правой руки) — поворот ВЛЕВО, поэтому
+	# минус. Правка здесь одна чинит все схемы разом: стрелки/клавиши/◀▶/
+	# геймпад/слайдер и ИИ-соперников (atan2 даёт + при цели справа).
+	var desired_yaw: float = -steer * 1.9 * speed_fade * dir_sign * (0.55 + 0.45 * clampf(absf(v_fwd) / 14.0, 0.0, 1.0))
 	angular_velocity.y = move_toward(angular_velocity.y, desired_yaw, 7.0 * dt)
 
 	var cap := max_speed

@@ -76,9 +76,19 @@ static func apply_steer(raw: float) -> float:
 	return clampf(v, -1.0, 1.0)
 
 
-## Наклон устройства: крен по оси X (м/с²) → руль.
+## Наклон устройства: крен по оси X экрана (м/с²) → руль (+1 = вправо).
+## Godot ремапит сенсор под ориентацию экрана, а чтение направлено «вверх
+## прибора»: крен вправо даёт −X → знак минус. Мёртвая зона шума держания.
+static func tilt_to_steer(accel_x: float) -> float:
+	var v := clampf(-accel_x / 9.8, -1.0, 1.0)
+	if absf(v) < 0.10:
+		return 0.0
+	return v
+
+
+## Полный маппинг наклона: знак + кламп + мёртвая зона + чувствительность/инверсия.
 static func steer_from_tilt(accel_x: float) -> float:
-	return apply_steer(clampf(accel_x / 9.8, -1.0, 1.0))
+	return apply_steer(tilt_to_steer(accel_x))
 
 
 ## Вибрация (16.4): длительность и интенсивность из настроек; на ПК no-op.

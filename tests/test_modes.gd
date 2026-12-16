@@ -20,9 +20,9 @@ func _check(cond: bool, what: String) -> bool:
 
 
 func _make_profile() -> ProfileService:
-	var p := load("res://scripts/profile.gd").new() as ProfileService
-	p.name = "Profile"
-	root.add_child(p)
+	# Именно автолоад Profile читает гонка (get_node("Profile")) — второй узел
+	# с тем же именем создавать нельзя (get вернул бы не тот профиль).
+	var p := root.get_node("/root/Profile") as ProfileService
 	p.delete_save_files()
 	p.load_now()
 	return p

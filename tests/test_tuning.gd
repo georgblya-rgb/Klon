@@ -117,7 +117,7 @@ func _init() -> void:
 	var g: Node = load("res://scenes/garage/garage.tscn").instantiate()
 	root.add_child(g)
 	await _frames(3)
-	all_ok = _check(g.get_node_or_null("Root/TuneSection") != null, "секция ТЮНИНГ в гараже") and all_ok
+	all_ok = _check(g.get_node_or_null("CarScroll/Root/TuneSection") != null, "секция ТЮНИНГ в гараже") and all_ok
 	g.free()
 
 	p.free()

@@ -180,13 +180,16 @@ func test_garage_card() -> bool:
 	await _frames(3)
 	g.refresh()
 	await _frames(3)
-	var info: Label = g.get_node_or_null("Root/EventInfo") as Label
+	var info: Label = g.get_node_or_null("CarScroll/Root/EventInfo") as Label
 	var now := int(Time.get_unix_time_from_system())
 	var title := str(SpecialEvents.current(now)["title"])
 	var ok := info != null and info.text.contains(title)
 	# Карточка несёт аренду/награду текущего окна.
 	if info != null:
 		ok = ok and info.text.contains("награда:")
+	else:
+		print("  EventInfo не найден; children=",
+			g.find_children("*", "", true, false).map(func(c: Node) -> String: return str(c.name)))
 	_cleanup()
 	return _check(ok, "карточка гаража показывает «%s»" % title)
 

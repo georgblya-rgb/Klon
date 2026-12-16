@@ -24,7 +24,7 @@
 ## M4 — Аудит и документация
 - [x] T012 `Reports/Economy/slice-audit.md` (VERIFIED/UNVERIFIED по Y.3)
 - [x] T013 spec/plan/tasks (004), NEXT.md, статус вех
-- [ ] T014 Финальный зелёный CI на коммите этапа — обновить хэши (см. NEXT.md)
+- [x] T014 Финальный зелёный CI: ран `49699318807` (`5f98d3c`), все шаги ✓; APK SHA-256 `aa975764…e826f` (72 036 672 байт)
 
 ## Verification
 Каждый миляston — push → полный CI (тесты + смоуки + APK). Аппаратная

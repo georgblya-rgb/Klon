@@ -38,6 +38,8 @@ sha256sum -c out/KaskadRacing-technical.apk.sha256
 adb install -r out/KaskadRacing-technical.apk
 ```
 
+- **Этап 2.6 (финал)**: зелёный ран `49699318807` (`5f98d3c`); APK SHA-256 `aa975764792257a1ec070b97051ab5b69a1a734e6b32f12e2f2305dec0fe826f`, 72 036 672 байт, артефакт `KaskadRacing-technical-android-5f98d3cde7107a675a0230790bbc7591b7e0bc5c`.
+
 ## Результаты / хэш APK
 
 - **Статус этапа 1: ВЫПОЛНЕНО.** Зелёный прогон CI `49659481360` (коммит `39f6e9d`, все 16 шагов ✓; предыдущие зелёные: `49658483101` @ `a6b4ad4`, `49657550317` @ `aa543b5`).

@@ -40,7 +40,9 @@ func _make_profile(path: String) -> ProfileService:
 
 func test_fresh_profile() -> bool:
 	var p := _make_profile("user://t_profile_fresh.json")
-	var ok: bool = p.energy == 12 and p.next_regen_at == 0 and p.cash == 0 and p.owned_cars.is_empty()
+	# Стартовый подарок AA.4: владеет S.001, выбор валиден.
+	var ok: bool = p.energy == 12 and p.next_regen_at == 0 and p.cash == 0 \
+		and p.owned_cars == [CarCatalog.STARTER_ID] and p.selected_car_id == CarCatalog.STARTER_ID
 	if not ok:
 		print("  fresh: energy=%d next=%d cash=%d" % [p.energy, p.next_regen_at, p.cash])
 	p.free()

@@ -9,7 +9,7 @@ extends Node
 
 signal profile_changed
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const ENERGY_CAP := 12
 const REGEN_EVERY_SECONDS := 480
 ## Проектная цена старта гонки (спринт-круг). Не копия референса (AB.3).
@@ -21,6 +21,9 @@ const SLICE_CAR_ID := "Z.CAR.D.001"
 const SLICE_CAR_PRICE_CASH := 1500
 const SLICE_CAR_PRICE_BLUEPRINTS := 3
 const SLICE_CAR_BALANCE_STATUS := "UNVERIFIED"
+## Билеты спецсобытия (Y.5): cap 6, +1/35 мин — отдельно от основной энергии.
+const EVENT_TICKET_CAP := 6
+const EVENT_TICKET_REGEN := 2100
 
 var save_path: String = "user://profile.json"
 var energy: int = ENERGY_CAP
@@ -32,6 +35,9 @@ var best_lap_ms: int = 0
 var races_played: int = 0
 var purchase_journal: Array[Dictionary] = []
 var race_start_journal: Array[Dictionary] = []
+var selected_car_id: String = ""
+## Состояние спецсобытия (Y.5): инстанс, статус, билеты, прогресс, ledger.
+var event_state: Dictionary = {}
 var _pending_start_id: String = ""
 
 
@@ -42,6 +48,38 @@ func _ready() -> void:
 
 func now() -> int:
 	return int(Time.get_unix_time_from_system())
+
+
+# --- Ростер и выбор машины (AA.4/Y.3) -------------------------------------
+
+## Стартовый подарок — выдача, не покупка (AA.4); выбор валиден по owned.
+func _ensure_roster() -> void:
+	if owned_cars.is_empty():
+		owned_cars.append(CarCatalog.STARTER_ID)
+	if selected_car_id == "" or not owned_cars.has(selected_car_id):
+		selected_car_id = owned_cars[0]
+
+
+func select_car(car_id: String) -> Dictionary:
+	if not owned_cars.has(car_id):
+		return {"ok": false, "reason": "not_owned"}
+	selected_car_id = car_id
+	save_now()
+	profile_changed.emit()
+	return {"ok": true}
+
+
+func _default_event_state() -> Dictionary:
+	return {
+		"instance": {},
+		"status": "none",
+		"tickets": {"count": EVENT_TICKET_CAP, "nextAt": 0},
+		"progress": {},
+		"ledger": [],
+		"pendingAttempt": "",
+		"pendingNode": -1,
+		"claimed": false,
+	}
 
 
 # --- Энергия (AB.3) -------------------------------------------------------
@@ -139,12 +177,13 @@ func grant_race_rewards(pos: int, lap_ms: int) -> Dictionary:
 ## Атомарная покупка: все проверки ДО любых списаний; при отказе — ничего не изменено.
 func try_purchase_car(car_id: String) -> Dictionary:
 	var nt := now()
+	var car: Dictionary = CarCatalog.get_car(car_id)
+	if car.is_empty() or str(car.get("grant", "")) != "purchase":
+		return {"ok": false, "reason": "unknown_car"}
 	if owned_cars.has(car_id):
 		return {"ok": false, "reason": "owned"}
-	if car_id != SLICE_CAR_ID:
-		return {"ok": false, "reason": "unknown_car"}
-	var price_cash := SLICE_CAR_PRICE_CASH
-	var price_bp := SLICE_CAR_PRICE_BLUEPRINTS
+	var price_cash := int(car["priceCash"])
+	var price_bp := int(car["priceBlueprints"])
 	var have_bp := int(blueprints.get(car_id, 0))
 	if cash < price_cash:
 		return {"ok": false, "reason": "cash", "have": cash, "need": price_cash}
@@ -161,7 +200,7 @@ func try_purchase_car(car_id: String) -> Dictionary:
 		"ts": nt,
 		"cashDelta": -price_cash,
 		"blueprintDelta": -price_bp,
-		"balanceStatus": SLICE_CAR_BALANCE_STATUS,
+		"balanceStatus": str(car.get("balanceStatus", "UNVERIFIED")),
 	})
 	save_now()
 	profile_changed.emit()
@@ -179,7 +218,10 @@ func reset_profile() -> void:
 	races_played = 0
 	purchase_journal = []
 	race_start_journal = []
+	selected_car_id = ""
+	event_state = _default_event_state()
 	_pending_start_id = ""
+	_ensure_roster()
 	save_now()
 	profile_changed.emit()
 
@@ -199,6 +241,8 @@ func capture_state() -> Dictionary:
 		"purchaseJournal": purchase_journal.duplicate(true),
 		"raceStartJournal": race_start_journal.duplicate(true),
 		"pendingStartId": _pending_start_id,
+		"selectedCarId": selected_car_id,
+		"eventState": event_state.duplicate(true),
 	}
 
 
@@ -235,6 +279,24 @@ func apply_state(data: Dictionary) -> void:
 	if _pending_start_id != "":
 		energy = mini(energy + RACE_COST, ENERGY_CAP)
 		_pending_start_id = ""
+	# Событие: дефолт + оверлей (миграция v1→v2), возврат зарезервированного
+	# билета до появления управления (Y.5).
+	event_state = _default_event_state()
+	var es: Variant = data.get("eventState", null)
+	if es is Dictionary:
+		for k: Variant in (es as Dictionary):
+			event_state[str(k)] = (es as Dictionary)[k]
+	if str(event_state.get("pendingAttempt", "")) != "":
+		var tk: Variant = event_state.get("tickets", null)
+		var tickets: Dictionary = {"count": EVENT_TICKET_CAP, "nextAt": 0}
+		if tk is Dictionary:
+			tickets = (tk as Dictionary).duplicate()
+		tickets["count"] = mini(int(tickets.get("count", EVENT_TICKET_CAP)) + 1, EVENT_TICKET_CAP)
+		event_state["tickets"] = tickets
+		event_state["pendingAttempt"] = ""
+		event_state["pendingNode"] = -1
+	# Ростер: подарок и валидный выбор.
+	_ensure_roster()
 
 
 func save_now() -> Error:
@@ -264,9 +326,11 @@ func load_now() -> void:
 				continue  # сейв новее билда — отказ, пробуем .bak
 			apply_state(data)
 			return
-	# файла нет — свежий профиль 12/12
+	# файла нет — свежий профиль 12/12 + подарок/выбор/событие
 	energy = ENERGY_CAP
 	next_regen_at = 0
+	event_state = _default_event_state()
+	_ensure_roster()
 
 
 ## Удаление файлов теста.

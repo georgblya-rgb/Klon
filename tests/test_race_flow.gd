@@ -148,7 +148,16 @@ func test_player_drives_and_rivals_progress() -> bool:
 		rival0.max_contacts_reported = 4
 		await physics_frame
 		print("  contacts=", rival0.get_colliding_bodies(),
-			" roadLen=", race.track.road_length())
+			" roadLen=", race.track.road_length(), " halfW=", race.track.half_w())
+		print("   sample479=", race.track.point_at(479), " sample474=", race.track.point_at(474),
+			" sample473=", race.track.point_at(473), " sample0=", race.track.point_at(0))
+		var walls := race.track.get_node("Walls")
+		for ch in walls.get_children():
+			if ch is CollisionShape3D:
+				var wp: Vector3 = ch.global_position
+				if absf(wp.x) < 25.0 and absf(wp.z) < 25.0:
+					var b := ch.shape as BoxShape3D
+					print("   wall@start pos=", wp, " size=", b.size, " yaw=", ch.rotation_degrees.y)
 		for c in race.rivals:
 			print("   rival ", c.name, " pos=", c.global_position, " yaw=", c.rotation_degrees.y,
 				" idx=", c.sample_idx)

@@ -250,7 +250,8 @@ func test_event_race_mode() -> bool:
 	ok = ok and int(race.phase) == 3
 	var progress: Variant = prof.event_state.get("progress", {})
 	ok = ok and progress is Dictionary and (progress as Dictionary).has("n1")
-	ok = ok and prof.cash == cash0 and prof.races_played == races0
+	# Карьерной награды нет (races_played не растёт); награда узла события — да.
+	ok = ok and prof.cash == cash0 + 400 and prof.races_played == races0
 	ok = ok and prof.energy == energy_before
 	if not ok:
 		print("  event race: phase=", race.phase, " energy=", prof.energy,

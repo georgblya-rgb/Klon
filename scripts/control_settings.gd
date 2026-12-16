@@ -86,4 +86,4 @@ static func vibrate(ms: int) -> void:
 	if not vibration:
 		return
 	var amp := 1.0 if vibration_strong else 0.4
-	OS.vibrate_handheld(maxi(ms, 1), amp)
+	Input.vibrate_handheld(maxi(ms, 1), amp)

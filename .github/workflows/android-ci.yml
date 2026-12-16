@@ -227,7 +227,7 @@ jobs:
         run: |
           set -euo pipefail
           FAILED=0
-			for T in test_profile test_track test_race_flow compile_shaders test_scripts_compile test_catalog_profile test_event test_vertical_scenario test_career test_nitro test_garage_scroll test_pause test_special_events test_sound test_controls test_modes test_tuning test_steer_sign; do
+          for T in test_profile test_track test_race_flow compile_shaders test_scripts_compile test_catalog_profile test_event test_vertical_scenario test_career test_nitro test_garage_scroll test_pause test_special_events test_sound test_controls test_modes test_tuning test_steer_sign; do
             echo "===== $T ====="
             if ! "$HOME/godot-bin/godot" --headless --path . --script "res://tests/${T}.gd" \
                 > "build/android/evidence/${T}.log" 2>&1; then

@@ -61,7 +61,10 @@ func _initialize() -> void:
 		var r: Dictionary = ev.reserve_attempt(i, p.now() + i)
 		ok = ok and _check(bool(r.get("ok", false)), "резерв узла %d" % i)
 		ok = ok and _check(bool(ev.confirm_attempt(p.now() + i).get("ok", false)), "confirm узла %d" % i)
-		# Рестарт сейва на середине события: прогресс сохраняется, pending возвращается.
+		var fin: Dictionary = ev.complete_node(int(EventService.NODES[i]["targetPlace"]), p.now() + i)
+		ok = ok and _check(bool(fin.get("completed", false)), "узел %d завершён" % i)
+		# Рестарт сейва на середине события: применённый прогресс переживает
+		# перезагрузку (activeAttempt/progress в одном атомарном сейве).
 		if i == 0:
 			p.save_now()
 			var pmid := _reload(path)
@@ -72,8 +75,6 @@ func _initialize() -> void:
 			ev = load("res://scripts/event_service.gd").new(pmid) as EventService
 			p.free()
 			p = pmid
-		var fin: Dictionary = ev.complete_node(int(EventService.NODES[i]["targetPlace"]), p.now() + i)
-		ok = ok and _check(bool(fin.get("completed", false)), "узел %d завершён" % i)
 	ok = ok and _check(ev.status() == "RewardReady", "RewardReady")
 	ok = ok and _check(p.energy == energy_pre, "энергия не тронута событием")
 	var claim: Dictionary = ev.claim_rewards(p.now())

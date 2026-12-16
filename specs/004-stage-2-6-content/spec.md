@@ -1,131 +1,48 @@
-# Feature Specification: [FEATURE NAME]
+# Feature Specification: Этап 2.6 — контент: 36 машин, 6 трасс, 50 событий карьеры
 
-**Feature Branch**: `[###-feature-name]`
+**Feature Branch**: `arena/273139c8-klon` (specs/004-stage-2-6-content)
 
 **Created**: 2026-12-16
 
-**Status**: Draft
+**Status**: Implemented (CI-verified)
 
-**Input**: User description: "$ARGUMENTS"
+**Input**: Части 9/10/14 ТЗ «Каскад: Ночные заезды» V6 FINAL.
 
-## User Scenarios & Testing *(mandatory)*
+## User Stories & Testing
 
-<!--
-  IMPORTANT: User stories should be PRIORITIZED as user journeys ordered by importance.
-  Each user story/journey must be INDEPENDENTLY TESTABLE - meaning if you implement just ONE of them,
-  you should still have a viable MVP (Minimum Viable Product) that delivers value.
+### US1 — Полный каталог машин (P1)
+Игрок видит 36 машин пяти классов (D–S) с ценами/статами из спеки 10.2,
+покупает любую атомарно (Cash + чертежи), стартовый подарок не покупается.
 
-  Assign priorities (P1, P2, P3, etc.) to each story, where P1 is the most critical.
-  Think of each story as a standalone slice of functionality that can be:
-  - Developed independently
-  - Tested independently
-  - Deployed independently
-  - Demonstrated to users independently
--->
+**AC**: ровно 36 уникальных ID; скорости классов в диапазонах 10.1; A/S = 10
+чертежей; `grant: gift` у подарка / `purchase` у остальных.
+**Тест**: `test_catalog_full_36`, `test_purchase_via_catalog` (CI).
 
-### User Story 1 - [Brief Title] (Priority: P1)
+### US2 — Шесть трасс (P1)
+Гонка строится на одном из 6 вариантов (Часть 14: Соляная арка, Якорные доки,
+Ветряной виадук, Каменное кольцо, Приливный тоннель, Охровый уступ) с
+метаданными (тип/сложность/длина/погода) и плавной геометрией.
 
-[Describe this user journey in plain language]
+**AC**: 6 вариантов, уникальные id, повороты ≤ 55°, замыкание, запекание
+сэмплов ≥ 200 м; `race.track_variant` выбирает вариант.
+**Тест**: `test_variants_geometry` (CI).
 
-**Why this priority**: [Explain the value and why it has this priority level]
+### US3 — Карьера 50 событий (P1)
+Игрок проходит 5 глав × 10 событий по цепочке (следующее открыто после
+предыдущего ≥1 звездой), получает звёзды 1–3 по условию позиции, награды
+главы 1 дословно по спеке 9.2, машины-вехи на 10/20/30/40/50 (компенсация
+500, если уже Owned), прогресс переживает рестарт сейва.
 
-**Independent Test**: [Describe how this can be tested independently - e.g., "Can be fully tested by [specific action] and delivers [specific value]"]
+**AC**: 50 событий; открытие по цепочке; `stars_for` по targetPlace; повтор без
+дубля денег; гараж показывает N/50 и звёзды; гонка карьеры берёт трассу события.
+**Тест**: `test_career` (6 проверок, CI).
 
-**Acceptance Scenarios**:
+### US4 — Экономический аудит (P2)
+Отчёт `Reports/Economy/slice-audit.md`: измеримые метрики (VERIFIED) и
+сравнения −30% к референсу (UNVERIFIED без референсных данных).
 
-1. **Given** [initial state], **When** [action], **Then** [expected outcome]
-2. **Given** [initial state], **When** [action], **Then** [expected outcome]
+## Out of scope (зафиксировано)
 
----
-
-### User Story 2 - [Brief Title] (Priority: P2)
-
-[Describe this user journey in plain language]
-
-**Why this priority**: [Explain the value and why it has this priority level]
-
-**Independent Test**: [Describe how this can be tested independently]
-
-**Acceptance Scenarios**:
-
-1. **Given** [initial state], **When** [action], **Then** [expected outcome]
-
----
-
-### User Story 3 - [Brief Title] (Priority: P3)
-
-[Describe this user journey in plain language]
-
-**Why this priority**: [Explain the value and why it has this priority level]
-
-**Independent Test**: [Describe how this can be tested independently]
-
-**Acceptance Scenarios**:
-
-1. **Given** [initial state], **When** [action], **Then** [expected outcome]
-
----
-
-[Add more user stories as needed, each with an assigned priority]
-
-### Edge Cases
-
-<!--
-  ACTION REQUIRED: The content in this section represents placeholders.
-  Fill them out with the right edge cases.
--->
-
-- What happens when [boundary condition]?
-- How does system handle [error scenario]?
-
-## Requirements *(mandatory)*
-
-<!--
-  ACTION REQUIRED: The content in this section represents placeholders.
-  Fill them out with the right functional requirements.
--->
-
-### Functional Requirements
-
-- **FR-001**: System MUST [specific capability, e.g., "allow users to create accounts"]
-- **FR-002**: System MUST [specific capability, e.g., "validate email addresses"]
-- **FR-003**: Users MUST be able to [key interaction, e.g., "reset their password"]
-- **FR-004**: System MUST [data requirement, e.g., "persist user preferences"]
-- **FR-005**: System MUST [behavior, e.g., "log all security events"]
-
-*Example of marking unclear requirements:*
-
-- **FR-006**: System MUST authenticate users via [NEEDS CLARIFICATION: auth method not specified - email/password, SSO, OAuth?]
-- **FR-007**: System MUST retain user data for [NEEDS CLARIFICATION: retention period not specified]
-
-### Key Entities *(include if feature involves data)*
-
-- **[Entity 1]**: [What it represents, key attributes without implementation]
-- **[Entity 2]**: [What it represents, relationships to other entities]
-
-## Success Criteria *(mandatory)*
-
-<!--
-  ACTION REQUIRED: Define measurable success criteria.
-  These must be technology-agnostic and measurable.
--->
-
-### Measurable Outcomes
-
-- **SC-001**: [Measurable metric, e.g., "Users can complete account creation in under 2 minutes"]
-- **SC-002**: [Measurable metric, e.g., "System handles 1000 concurrent users without degradation"]
-- **SC-003**: [User satisfaction metric, e.g., "90% of users successfully complete primary task on first attempt"]
-- **SC-004**: [Business metric, e.g., "Reduce support tickets related to [X] by 50%"]
-
-## Assumptions
-
-<!--
-  ACTION REQUIRED: The content in this section represents placeholders.
-  Fill them out with the right assumptions based on reasonable defaults
-  chosen when the feature description did not specify certain details.
--->
-
-- [Assumption about target users, e.g., "Users have stable internet connectivity"]
-- [Assumption about scope boundaries, e.g., "Mobile support is out of scope for v1"]
-- [Assumption about data/environment, e.g., "Existing authentication system will be reused"]
-- [Dependency on existing system/service, e.g., "Requires access to the existing user profile API"]
+- Прокачка 1–50 и запчасти (Части 10.3/13), золото как валюта (Часть 12).
+- Режимы Дрифт/Время/Дрэг как механики (в срезе — гонка с условием позиции).
+- Референсные сравнения с NL — UNVERIFIED до легальных данных.

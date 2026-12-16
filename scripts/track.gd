@@ -40,7 +40,10 @@ func _build_curve() -> void:
 	for i in n:
 		var prev: Vector2 = raw[(i - 1 + n) % n]
 		var next: Vector2 = raw[(i + 1) % n]
-		var t3 := Vector3(next.x - prev.x, 0.0, next.y - prev.y) * 0.5
+		# Ручки Catmull-Rom как кубическая кривая Безье: (next-prev)/6.
+		# Множитель 0.5 давал ручки в 3x длиннее — перелёты у стартового угла,
+		# ломаные тангенсы у замыкания → стены и сетка стартов поперёк дороги.
+		var t3 := Vector3(next.x - prev.x, 0.0, next.y - prev.y) * (1.0 / 6.0)
 		var p := Vector3(raw[i].x, 0.0, raw[i].y)
 		_curve.add_point(p, -t3, t3)
 	_curve.closed = true

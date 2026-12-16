@@ -101,7 +101,7 @@ func _ready() -> void:
 	player.finished.connect(_on_player_finished)
 	player.flags_changed.connect(_on_flags_changed)
 	player.crashed.connect(_on_player_crashed)
-	_snd = root.get_node_or_null("Sound")
+	_snd = get_tree().root.get_node_or_null("Sound")
 	if _snd != null:
 		_snd.play_music("race")
 

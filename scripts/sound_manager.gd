@@ -355,15 +355,9 @@ func crash(intensity: float) -> void:
 
 
 static func _concat(parts: Array[PackedByteArray]) -> PackedByteArray:
-	var total := 0
-	for p: PackedByteArray in parts:
-		total += p.size()
 	var out := PackedByteArray()
-	out.resize(total)
-	var off := 0
 	for p: PackedByteArray in parts:
-		out.blit_array(p, off)
-		off += p.size()
+		out.append_array(p)
 	return out
 
 

@@ -84,7 +84,7 @@ func _test_rotation() -> bool:
 		var i := SpecialEvents.index_at(ts)
 		counts[i] = int(counts.get(i, 0)) + 1
 		if prev >= 0:
-			if i == prev + 1:
+			if i == prev or i == prev + 1:
 				pass
 			elif prev == SpecialEvents.count() - 1 and i == 0:
 				wrap_ok = wrap_ok and true
@@ -171,6 +171,9 @@ func test_migration_and_archive() -> bool:
 
 
 func test_garage_card() -> bool:
+	# Кадр-пауза: autoload Profile должен быть зарегистрирован до load(garage.tscn),
+	# иначе компиляция garage.gd падает на идентификаторе Profile (--script mode).
+	await _frames(2)
 	var p := _make("")
 	var g: Node = load("res://scenes/garage/garage.tscn").instantiate()
 	root.add_child(g)

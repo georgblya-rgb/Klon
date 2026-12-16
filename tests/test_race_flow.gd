@@ -151,7 +151,7 @@ func test_player_drives_and_rivals_progress() -> bool:
 			" roadLen=", race.track.road_length(), " halfW=", race.track.half_w())
 		print("   sample479=", race.track.point_at(479), " sample474=", race.track.point_at(474),
 			" sample473=", race.track.point_at(473), " sample0=", race.track.point_at(0))
-		var walls := race.track.get_node("Walls")
+		var walls: Node = race.track.get_node("Walls")
 		for ch in walls.get_children():
 			if ch is CollisionShape3D:
 				var wp: Vector3 = ch.global_position

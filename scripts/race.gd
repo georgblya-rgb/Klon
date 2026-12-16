@@ -345,17 +345,31 @@ func _check_lap_times() -> void:
 
 
 func _on_flags_changed(drift: bool, nitro: bool) -> void:
+	var prev_nitro := bool(_player_flags["nitro"])
+	var prev_drift := bool(_player_flags["drift"])
 	_player_flags["drift"] = drift
 	_player_flags["nitro"] = nitro
 	hud.set_flags(drift, nitro)
 	if _snd != null:
 		_snd.set_nitro(nitro)  # шипение + утюнка музыки (16.3)
+	# Вибрация (16.4): нитро50мс, старт дрифта30мс.
+	if nitro and not prev_nitro:
+		ControlSettings.vibrate(50)
+	if drift and not prev_drift:
+		ControlSettings.vibrate(30)
 
 
 func _on_player_crashed(intensity: float) -> void:
 	if _snd != null:
 		_snd.crash(intensity)
 		_snd.duck(0.75, 0.4)
+	ControlSettings.vibrate(100)  # столкновение — сильная (16.4)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Пауза с геймпада (Start) и клавиши P — Часть7/8.
+	if event.is_action_pressed("pause"):
+		_on_pause_open()
 
 
 func _update_positions() -> void:

@@ -26,6 +26,8 @@ var _archive_box: HBoxContainer
 var _arch_sig := ""
 var _music_slider: HSlider
 var _sfx_slider: HSlider
+var _scheme_opt: OptionButton
+var _sens_slider: HSlider
 
 
 func _ready() -> void:
@@ -138,6 +140,52 @@ func _build_ui() -> void:
 	root.add_child(snd_row)
 	_music_slider = _mk_vol_slider(snd_row, "Музыка", true)
 	_sfx_slider = _mk_vol_slider(snd_row, "SFX", false)
+
+	# Управление (Часть7): схема, чувствительность, автогаз/инверсия/вибрация.
+	var ctl1 := HBoxContainer.new()
+	ctl1.name = "ControlRow1"
+	ctl1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctl1.add_theme_constant_override("separation", 16)
+	root.add_child(ctl1)
+	var sch_col := VBoxContainer.new()
+	sch_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sch_lbl := Label.new()
+	sch_lbl.text = "Схема"
+	sch_lbl.add_theme_font_size_override("font_size", 20)
+	sch_col.add_child(sch_lbl)
+	_scheme_opt = OptionButton.new()
+	_scheme_opt.focus_mode = Control.FOCUS_NONE
+	for s: String in ControlSettings.SCHEMES:
+		_scheme_opt.add_item(str(ControlSettings.SCHEME_NAMES[s]))
+	_scheme_opt.select(maxi(ControlSettings.SCHEMES.find(ControlSettings.scheme), 0))
+	_scheme_opt.item_selected.connect(_on_scheme_selected)
+	sch_col.add_child(_scheme_opt)
+	ctl1.add_child(sch_col)
+	var sens_col := VBoxContainer.new()
+	sens_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sens_lbl := Label.new()
+	sens_lbl.text = "Чувствительность" 
+	sens_lbl.add_theme_font_size_override("font_size", 20)
+	sens_col.add_child(sens_lbl)
+	_sens_slider = HSlider.new()
+	_sens_slider.min_value = 0.5
+	_sens_slider.max_value = 2.0
+	_sens_slider.step = 0.05
+	_sens_slider.value = ControlSettings.sensitivity
+	_sens_slider.custom_minimum_size = Vector2(220, 0)
+	_sens_slider.focus_mode = Control.FOCUS_NONE
+	_sens_slider.value_changed.connect(_on_sens_changed)
+	sens_col.add_child(_sens_slider)
+	ctl1.add_child(sens_col)
+	var ctl2 := HBoxContainer.new()
+	ctl2.name = "ControlRow2"
+	ctl2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ctl2.add_theme_constant_override("separation", 10)
+	root.add_child(ctl2)
+	_mk_check(ctl2, "Автогаз", ControlSettings.auto_gas, "autoGas")
+	_mk_check(ctl2, "Инверсия", ControlSettings.invert, "invert")
+	_mk_check(ctl2, "Вибрация", ControlSettings.vibration, "vibration")
+	_mk_check(ctl2, "Сильная вибрация", ControlSettings.vibration_strong, "strong")
 
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 22)
@@ -436,6 +484,43 @@ func _on_sfx_vol(v: float) -> void:
 	var s2: Variant = _snd_node()
 	if s2 != null:
 		s2.set_sfx_volume(v)
+
+
+func _mk_check(parent: Control, text: String, pressed: bool, flag: String) -> void:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = text
+	b.add_theme_font_size_override("font_size", 20)
+	b.button_pressed = pressed
+	b.toggled.connect(_on_ctl_flag.bind(flag))
+	parent.add_child(b)
+
+
+func _on_scheme_selected(idx: int) -> void:
+	if idx >= 0 and idx < ControlSettings.SCHEMES.size():
+		ControlSettings.scheme = ControlSettings.SCHEMES[idx]
+		ControlSettings.save_settings()
+		_msg = "Схема: %s" % str(ControlSettings.SCHEME_NAMES[ControlSettings.scheme])
+		refresh()
+
+
+func _on_sens_changed(v: float) -> void:
+	ControlSettings.sensitivity = clampf(v, 0.5, 2.0)
+	ControlSettings.save_settings()
+
+
+func _on_ctl_flag(on: bool, flag: String) -> void:
+	match flag:
+		"autoGas":
+			ControlSettings.auto_gas = on
+		"invert":
+			ControlSettings.invert = on
+		"vibration":
+			ControlSettings.vibration = on
+		"strong":
+			ControlSettings.vibration_strong = on
+	ControlSettings.save_settings()
 
 
 func _reward_label(eid: String) -> String:

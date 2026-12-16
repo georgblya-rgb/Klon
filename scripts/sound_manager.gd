@@ -295,6 +295,7 @@ func _play_pcm(pcm: PackedByteArray, vol_db: float = 0.0, pitch: float = 1.0) ->
 
 func ui_click() -> void:
 	_play_pcm(_gen_tone(1100.0 + randf() * 500.0, 0.07, 0.5, 2, 22.0), -6.0)
+	ControlSettings.vibrate(10)  # UI (16.4)
 
 
 func ui_error() -> void:

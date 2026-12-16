@@ -29,9 +29,17 @@ func _physics_process(dt: float) -> void:
 	tick_nitro(dt, _input_strength("nitro") > 0.5)
 
 	var throttle := clampf(_input_strength("throttle"), 0.0, 1.0)
+	if ControlSettings.auto_gas:
+		throttle = 1.0  # автогаз (Часть7)
 	last_throttle = throttle
 	var brake := clampf(_input_strength("brake"), 0.0, 1.0)
 	var steer := clampf(_input_strength("steer_right") - _input_strength("steer_left"), -1.0, 1.0)
+	if ControlSettings.scheme == "tilt":
+		# Наклон устройства: крен вбок = руль (Часть7).
+		steer = clampf(Input.get_accelerometer().x / 9.8, -1.0, 1.0)
+	elif ControlSettings.scheme == "wheel":
+		steer = ControlSettings.wheel_value  # слайдер-руль из HUD
+	steer = ControlSettings.apply_steer(steer)  # чувствительность + инверсия
 	if input_override.has("steer"):
 		steer = clampf(float(input_override["steer"]), -1.0, 1.0)
 

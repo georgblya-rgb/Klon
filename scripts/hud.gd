@@ -35,6 +35,8 @@ var _result_reward: Label
 var _shortage_info: Label
 var _thrust_value := 0.0
 var _thrust_nitro := false
+var _btn_left: TouchPadButton
+var _btn_right: TouchPadButton
 ## Размер вьюпорта на момент сборки — вся раскладка относительная, чтобы HUD
 ## и сенсорные зоны сидели в углах экрана любого телефона (не только 1920×1080).
 var _vs := Vector2(1920, 1080)
@@ -49,6 +51,7 @@ func _ready() -> void:
 	_build_static_labels()
 	_build_touch_zones()
 	_build_overlays()
+	_apply_scheme()
 
 
 func _label(pos: Vector2, size_v: Vector2, text: String, font_size: int, color: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -125,8 +128,8 @@ func _build_touch_zones() -> void:
 	# вьюпорта (раньше координаты были жёстко под 1920×1080 — на телефоне
 	# кнопки висели в середине экрана).
 	var bottom := _vs.y
-	_add_touch("steer_left", "◀", Vector2(40, bottom - 200), Vector2(170, 170), Color(0.3, 0.7, 0.95))
-	_add_touch("steer_right", "▶", Vector2(230, bottom - 200), Vector2(170, 170), Color(0.3, 0.7, 0.95))
+	_btn_left = _add_touch("steer_left", "◀", Vector2(40, bottom - 200), Vector2(170, 170), Color(0.3, 0.7, 0.95))
+	_btn_right = _add_touch("steer_right", "▶", Vector2(230, bottom - 200), Vector2(170, 170), Color(0.3, 0.7, 0.95))
 	_add_touch("throttle", "ГАЗ", Vector2(_vs.x - 290, bottom - 230), Vector2(230, 200), Color(0.3, 0.9, 0.55))
 	_add_touch("brake", "ТОРМОЗ", Vector2(_vs.x - 490, bottom - 190), Vector2(170, 160), Color(0.9, 0.35, 0.3))
 	_add_touch("nitro", "НИТРО", Vector2(_vs.x - 230, bottom - 450), Vector2(170, 170), Color(1, 0.6, 0.15))
@@ -140,6 +143,68 @@ func _build_touch_zones() -> void:
 	restart.add_theme_font_size_override("font_size", 24)
 	restart.pressed.connect(func() -> void: restart_requested.emit())
 	add_child(restart)
+
+
+## Схема управления (Часть7): стрелки/геймпад — кнопки; наклон — без кнопок;
+## слайдер-руль — горизонтальная полоса внизу по центру.
+func _apply_scheme() -> void:
+	var s := ControlSettings.scheme
+	var arrows_ok := s == "arrows" or s == "gamepad"
+	if _btn_left != null:
+		_btn_left.visible = arrows_ok
+	if _btn_right != null:
+		_btn_right.visible = arrows_ok
+	var old := get_node_or_null("WheelStrip")
+	if old != null:
+		old.free()
+	if s == "wheel":
+		_build_wheel_strip()
+
+
+func _build_wheel_strip() -> void:
+	var strip := Control.new()
+	strip.name = "WheelStrip"
+	strip.mouse_filter = Control.MOUSE_FILTER_STOP
+	var w := clampf(_vs.x - 620.0, 320.0, 560.0)
+	strip.size = Vector2(w, 150)
+	strip.position = Vector2((_vs.x - w) * 0.5, _vs.y - 210.0)
+	var panel := Panel.new()
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_child(panel)
+	var lbl := Label.new()
+	lbl.text = "РУЛЬ"
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strip.add_child(lbl)
+	strip.gui_input.connect(_on_wheel_input.bind(strip))
+	add_child(strip)
+
+
+func _on_wheel_input(ev: InputEvent, strip: Control) -> void:
+	var half := strip.size.x * 0.5
+	if ev is InputEventScreenTouch or ev is InputEventMouseButton:
+		var pressed := false
+		var px := 0.0
+		if ev is InputEventScreenTouch:
+			pressed = (ev as InputEventScreenTouch).pressed
+			px = (ev as InputEventScreenTouch).position.x
+		else:
+			var mb := ev as InputEventMouseButton
+			pressed = mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT
+			px = mb.position.x
+		if pressed:
+			ControlSettings.wheel_value = clampf((px - half) / maxf(half, 1.0), -1.0, 1.0)
+		else:
+			ControlSettings.wheel_value = 0.0
+	elif ev is InputEventScreenDrag or ev is InputEventMouseMotion:
+		var dx := 0.0
+		if ev is InputEventScreenDrag:
+			dx = (ev as InputEventScreenDrag).position.x
+		else:
+			dx = (ev as InputEventMouseMotion).position.x
+		ControlSettings.wheel_value = clampf((dx - half) / maxf(half, 1.0), -1.0, 1.0)
 
 
 func _make_panel(center: Vector2, sz: Vector2) -> PanelContainer:

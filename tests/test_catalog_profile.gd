@@ -11,6 +11,7 @@ func _initialize() -> void:
 	for t: String in [
 		"test_starter_gift_and_selection",
 		"test_purchase_via_catalog",
+		"test_catalog_full_36",
 		"test_selection_persists_and_validates",
 		"test_save_migration_v1",
 		"test_event_state_default_and_pending_refund",
@@ -24,6 +25,37 @@ func _initialize() -> void:
 			push_error("FAIL " + t)
 	print("Results: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
+
+
+func test_catalog_full_36() -> bool:
+	# Часть 10: ровно 36 машин, уникальные ID, диапазоны скоростей классов (10.1),
+	# правило чертежей A/S=10 (10.4), стартовый подарок gratis.
+	var ok: bool = CarCatalog.CARS.size() == 36
+	var ids: Dictionary = {}
+	var class_speeds := {"D": [180, 210], "C": [210, 250], "B": [250, 290], "A": [290, 330], "S": [330, 400]}
+	for c: Dictionary in CarCatalog.CARS:
+		var id := str(c["id"])
+		if ids.has(id):
+			ok = false
+			push_error("duplicate id " + id)
+		ids[id] = true
+		var cls := str(c["class"])
+		var kmh: float = float(c["maxSpeed"]) * 3.6
+		var rng: Array = class_speeds.get(cls, [0, 0])
+		if kmh < float(rng[0]) - 0.6 or kmh > float(rng[1]) + 0.6:
+			ok = false
+			push_error("%s speed %.1f out of %s" % [id, kmh, str(rng)])
+		var bp: int = int(c["priceBlueprints"])
+		if (cls == "A" or cls == "S") and bp != 10:
+			ok = false
+			push_error(id + " A/S blueprint rule")
+		if int(c["priceCash"]) < 0 or int(c["goldPrice"]) < 0:
+			ok = false
+	var starter: Dictionary = CarCatalog.get_car(CarCatalog.STARTER_ID)
+	ok = ok and int(starter.get("priceCash", -1)) == 0
+	ok = ok and CarCatalog.get_car(CarCatalog.EVENT_CAR_ID).size() > 0
+	ok = ok and CarCatalog.all_ids().size() == 36
+	return ok
 
 
 func _make_profile(path: String) -> ProfileService:
@@ -44,7 +76,7 @@ func test_starter_gift_and_selection() -> bool:
 	ok = ok and int(tk.get("count", -1)) == ProfileService.EVENT_TICKET_CAP
 	# Подарок — выдача: покупать его нельзя.
 	var buy: Dictionary = p.try_purchase_car(CarCatalog.STARTER_ID)
-	ok = ok and bool(buy.get("ok", true)) == false and str(buy.get("reason", "")) == "unknown_car"
+	ok = ok and bool(buy.get("ok", true)) == false and str(buy.get("reason", "")) == "owned"
 	p.free()
 	return ok
 
@@ -53,7 +85,7 @@ func test_purchase_via_catalog() -> bool:
 	var p := _make_profile("user://t25_purchase.json")
 	var ok := true
 	var car: Dictionary = CarCatalog.get_car(CarCatalog.DELTA_ID)
-	ok = ok and int(car.get("priceCash", 0)) == 1500 and int(car.get("priceBlueprints", 0)) == 3
+	ok = ok and int(car.get("priceCash", 0)) == 3000 and int(car.get("priceBlueprints", 0)) == 3
 	# Без чертежей — отказ, баланс не тронут.
 	p.cash = 2000
 	var r1: Dictionary = p.try_purchase_car(CarCatalog.DELTA_ID)
@@ -66,7 +98,7 @@ func test_purchase_via_catalog() -> bool:
 	ok = ok and not bool(r2.get("ok", true)) and str(r2.get("reason", "")) == "cash"
 	ok = ok and p.cash == 100 and int(p.blueprints.get(CarCatalog.DELTA_ID, 0)) == 5
 	# Хватает обоих — атомарно: оба списания + журнал.
-	p.cash = 1500
+	p.cash = 3000
 	var r3: Dictionary = p.try_purchase_car(CarCatalog.DELTA_ID)
 	ok = ok and bool(r3.get("ok", false))
 	ok = ok and p.cash == 0 and int(p.blueprints.get(CarCatalog.DELTA_ID, 0)) == 2
@@ -86,7 +118,7 @@ func test_purchase_via_catalog() -> bool:
 func test_selection_persists_and_validates() -> bool:
 	var path := "user://t25_select.json"
 	var p := _make_profile(path)
-	p.cash = 1500
+	p.cash = 3000
 	p.blueprints[CarCatalog.DELTA_ID] = 3
 	var bought: Dictionary = p.try_purchase_car(CarCatalog.DELTA_ID)
 	var ok: bool = bool(bought.get("ok", false))

@@ -148,7 +148,7 @@ func _spawn_cars() -> void:
 	var car_def: Dictionary = CarCatalog.get_car(str(prof.selected_car_id))
 	if not car_def.is_empty():
 		player.max_speed = float(car_def.get("maxSpeed", player.max_speed))
-		player.base_accel = float(car_def.get("accel", player.base_accel))
+		player.base_accel = float(car_def.get("baseAccel", player.base_accel))
 	var g: Dictionary = track.grid_transform(2, 0.0)
 	player.reset_for_grid(g["pos"], g["yaw"], int(g["idx"]))
 

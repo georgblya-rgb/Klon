@@ -23,20 +23,20 @@ func _initialize() -> void:
 
 	# --- 2. Гонки: резерв энергии + гарантированные чертежи (+2/гонку) ---
 	_stage = "accumulate"
-	for i: int in 2:
+	for i: int in 3:
 		var res: Dictionary = p.begin_race_start("sc-%d" % i)
 		ok = ok and _check(bool(res.get("ok", false)), "резерв старта %d" % i)
 		ok = ok and _check(p.confirm_race_start(), "confirm %d" % i)
-		p.grant_race_rewards(1, 0)  # победа: 800+200, +2bp в Z.CAR.D.001
-	ok = ok and _check(p.cash == 2000, "накопление наличных (2000)")
-	ok = ok and _check(int(p.blueprints.get(CarCatalog.DELTA_ID, 0)) == 4, "накопление чертежей (4)")
-	ok = ok and _check(p.energy == 8, "энергия после двух стартов (8)")
+		p.grant_race_rewards(1, 0)  # победа: 800+200, +2bp в DELTA (ar_skat 3000)
+	ok = ok and _check(p.cash == 3000, "накопление наличных (3000)")
+	ok = ok and _check(int(p.blueprints.get(CarCatalog.DELTA_ID, 0)) == 6, "накопление чертежей (6)")
+	ok = ok and _check(p.energy == 6, "энергия после трёх стартов (6)")
 
 	# --- 3. Одна атомарная покупка (AA.4) ---
 	_stage = "purchase"
 	var buy: Dictionary = p.try_purchase_car(CarCatalog.DELTA_ID)
 	ok = ok and _check(bool(buy.get("ok", false)), "покупка прошла")
-	ok = ok and _check(p.cash == 500 and int(p.blueprints.get(CarCatalog.DELTA_ID, 0)) == 1, "оба списания")
+	ok = ok and _check(p.cash == 0 and int(p.blueprints.get(CarCatalog.DELTA_ID, 0)) == 3, "оба списания")
 	ok = ok and _check(p.purchase_journal.size() == 1 and str(p.purchase_journal[0].get("requestId", "")) != "", "журнал requestId")
 
 	# --- 4. Рестарт сейва + выбор машины (Y.3) ---
@@ -46,7 +46,7 @@ func _initialize() -> void:
 	var p2 := _reload(path)
 	ok = ok and _check(p2.owned_cars.has(CarCatalog.DELTA_ID), "владение после рестарта")
 	ok = ok and _check(p2.selected_car_id == CarCatalog.DELTA_ID, "выбор после рестарта")
-	ok = ok and _check(p2.cash == 500, "баланс после рестарта")
+	ok = ok and _check(p2.cash == 0, "баланс после рестарта")
 	p.free()
 	p = p2
 

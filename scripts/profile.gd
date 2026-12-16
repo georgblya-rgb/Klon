@@ -17,8 +17,8 @@ const RACE_COST := 2
 const BLUEPRINTS_PER_RACE := 2
 ## Временный порог покупки среза. Статус баланса: UNVERIFIED (AA.4 — референсных
 ## данных referenceBlueprintsToInitialOwn нет, порог положительный и временный).
-const SLICE_CAR_ID := "Z.CAR.D.001"
-const SLICE_CAR_PRICE_CASH := 1500
+const SLICE_CAR_ID := "ar_skat"
+const SLICE_CAR_PRICE_CASH := 3000
 const SLICE_CAR_PRICE_BLUEPRINTS := 3
 const SLICE_CAR_BALANCE_STATUS := "UNVERIFIED"
 ## Билеты спецсобытия (Y.5): cap 6, +1/35 мин — отдельно от основной энергии.

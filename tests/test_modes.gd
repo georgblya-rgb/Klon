@@ -20,9 +20,18 @@ func _check(cond: bool, what: String) -> bool:
 
 
 func _make_profile() -> ProfileService:
-	# Именно автолоад Profile читает гонка (get_node("Profile")) — второй узел
-	# с тем же именем создавать нельзя (get вернул бы не тот профиль).
-	var p := root.get_node("/root/Profile") as ProfileService
+	# Гонка читает узел "Profile": берём автолоад, а при его отсутствии —
+	# создаём вручную (единственный узел с этим именем).
+	var pn: Node = root.get_node_or_null("/root/Profile")
+	if pn == null:
+		pn = load("res://scripts/profile.gd").new()
+		pn.name = "Profile"
+		root.add_child(pn)
+	var p := pn as ProfileService
+	if p == null:
+		print("[FAIL] Profile не ProfileService")
+		quit(1)
+		return null
 	p.delete_save_files()
 	p.load_now()
 	return p
@@ -39,7 +48,7 @@ func _spawn(p: ProfileService, mode: String) -> Node:
 
 func _wait_racing(race: Node) -> bool:
 	var waited := 0
-	while int(race.phase) == 1 and waited < 20000:
+	while int(race.phase) == 1 and waited < 3000:
 		await physics_frame
 		waited += 1
 	return int(race.phase) == 2
@@ -47,6 +56,12 @@ func _wait_racing(race: Node) -> bool:
 
 func _init() -> void:
 	var all_ok := true
+	# Watchdog: любой runtime-ошибка в _init не должен висеть в CI —
+	# принудительный выход через90с (тест считается проваленным).
+	create_timer(90.0).timeout.connect(func() -> void:
+		print("ALL: FAIL (watchdog90s)")
+		quit(1)
+	)
 	# Автолоады и их _ready (Sound) регистрируются после первого кадра
 	# в --script mode — спавн гонки только после этого.
 	await _frames(2)

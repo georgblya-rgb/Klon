@@ -88,7 +88,7 @@ func test_ticket_cap_and_regen() -> bool:
 	ok = ok and ev.seconds_to_ticket() == 0
 	# Реген: 0 → +1 каждые 2100 с, до капа, сверх не копится.
 	p.event_state["tickets"] = {"count": 0, "nextAt": 1000}
-	ev.catch_up(1000 + 2100 * 3 + 5)
+	ev.catch_up(1000 + 2100 * 2 + 5)  # тики на 1000/3100/5200 → 3-й включён
 	ok = ok and int((p.event_state["tickets"] as Dictionary).get("count", -1)) == 3
 	ev.catch_up(1000 + 2100 * 100)
 	ok = ok and int((p.event_state["tickets"] as Dictionary).get("count", -1)) == 6
@@ -228,12 +228,13 @@ func test_full_series_claim_and_archive_restart() -> bool:
 	# Повтор из архива — отдельная попытка: прогресс сброшен, выдача НЕ повторяется.
 	ok = ok and bool(ev.restart_from_archive(p.now() + 100).get("ok", false))
 	ok = ok and ev.status() == "EntryOpen"
-	ok = ok and ev.register(p.now() + 101)
-	var cash_before := p.cash
+	ok = ok and bool(ev.register(p.now() + 101).get("ok", false))
 	for i: int in EventService.NODES.size():
-		ev.reserve_attempt(i, p.now() + 200 + i)
+		ok = ok and bool(ev.reserve_attempt(i, p.now() + 200 + i).get("ok", false))
 		ev.confirm_attempt(p.now() + 200 + i)
-		ev.complete_node(1, p.now() + 200 + i)
+		ok = ok and bool(ev.complete_node(1, p.now() + 200 + i).get("completed", false))
+	ok = ok and ev.status() == "RewardReady"
+	var cash_before := p.cash
 	var claim2: Dictionary = ev.claim_rewards(p.now() + 300)
 	ok = ok and bool(claim2.get("ok", false))
 	ok = ok and not bool(claim2.get("car", true))  # не вторая выдача

@@ -19,6 +19,7 @@ var lap_label: Label
 var pos_label: Label
 var time_label: Label
 var energy_label: Label
+var status_label: Label
 var build_label: Label
 var countdown_label: Label
 var result_panel: PanelContainer
@@ -59,6 +60,8 @@ func _label(pos: Vector2, size_v: Vector2, text: String, font_size: int, color: 
 func _build_static_labels() -> void:
 	build_label = _label(Vector2(16, 8), Vector2(700, 34), "ТЕХНИЧЕСКАЯ СБОРКА", 20, Color(1, 0.84, 0.2, 0.85))
 	energy_label = _label(Vector2(16, 44), Vector2(760, 34), "ЭНЕРГИЯ —", 24, Color(0.75, 0.85, 0.95))
+	# Строка режима (спецсобытие/карьера) — под энергей.
+	status_label = _label(Vector2(16, 78), Vector2(760, 34), "", 24, Color(0.55, 0.95, 0.6))
 
 	# Правый верхний блок: позиция/круг/время/сектор (асимметрия панели).
 	pos_label = _label(Vector2(1420, 12), Vector2(484, 54), "ПОЗ. 1/4", 40, Color(0.95, 0.97, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)

@@ -84,7 +84,7 @@ func _ready() -> void:
 		phase = Phase.COUNTDOWN
 		_countdown_s = 3.4
 		hud.show_countdown("3")
-		hud.race_status_label.text = "СПЕЦСОБЫТИЕ · узел %d/%d" % [
+		hud.status_label.text = "СПЕЦСОБЫТИЕ · узел %d/%d" % [
 			event_node_idx + 1, EventService.NODES.size()
 		]
 	else:

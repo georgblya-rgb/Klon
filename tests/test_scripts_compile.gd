@@ -17,6 +17,8 @@ func _initialize() -> void:
 		"res://scripts/thrust_scale.gd",
 		"res://scripts/race.gd",
 		"res://scenes/technical_boot.gd",
+		"res://scenes/garage/garage.gd",
+		"res://scenes/garage/garage.tscn",
 	]
 	var bad: Array[String] = []
 	for path in scripts:

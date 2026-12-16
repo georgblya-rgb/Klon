@@ -18,6 +18,7 @@ func _initialize() -> void:
 		"test_race_builds_and_counts_down",
 		"test_player_drives_and_rivals_progress",
 		"test_finish_grants_reward",
+		"test_event_race_mode",
 		"test_shortage_shows_disabled_ads_button",
 	]:
 		var result: Variant = await call(t)
@@ -211,6 +212,49 @@ func test_finish_grants_reward() -> bool:
 	ok = ok and int(prof.energy) == 10
 	if not ok:
 		print("  finish failed: phase=", race.phase, " cash=", prof.cash, " visible=", race.hud.result_panel.visible)
+	race.free()
+	await _frames(5)
+	return ok
+
+
+func test_event_race_mode() -> bool:
+	prof.reset_profile()
+	var ev := load("res://scripts/event_service.gd").new(prof) as EventService
+	ev.ensure_instance(prof.now())
+	ev.register(prof.now())
+	var res: Dictionary = ev.reserve_attempt(0, prof.now())
+	if not bool(res.get("ok", false)):
+		print("  event reserve failed: ", res)
+		return false
+	var energy_before := prof.energy
+	var race := await _spawn_race()
+	if race == null:
+		return false
+	var ok := true
+	# Y.5: серия стартует без списания основной энергии.
+	ok = ok and race.event_mode == true
+	ok = ok and prof.energy == energy_before
+	# Отсчёт → RACING (по игровому времени).
+	var waited := 0
+	while int(race.phase) == 1 and waited < 20000:
+		await physics_frame
+		waited += 1
+	ok = ok and int(race.phase) == 2
+	ok = ok and str(prof.event_state.get("pendingAttempt", "")) == ""
+	ok = ok and str(prof.event_state.get("activeAttempt", "")) != ""
+	# Финиш кодом события: узел засчитан, карьерной награды нет.
+	var cash0 := prof.cash
+	var races0 := prof.races_played
+	race.debug_finish_race()
+	await _frames(20)
+	ok = ok and int(race.phase) == 3
+	var progress: Variant = prof.event_state.get("progress", {})
+	ok = ok and progress is Dictionary and (progress as Dictionary).has("n1")
+	ok = ok and prof.cash == cash0 and prof.races_played == races0
+	ok = ok and prof.energy == energy_before
+	if not ok:
+		print("  event race: phase=", race.phase, " energy=", prof.energy,
+			" progress=", prof.event_state.get("progress"), " status=", ev.status())
 	race.free()
 	await _frames(5)
 	return ok

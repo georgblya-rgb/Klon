@@ -11,7 +11,7 @@ const LAPS := 3
 const RIVAL_COUNT := 3
 const TRAFFIC_COUNT := 5
 const RACE_SCENE := "res://scenes/race/race.tscn"
-const MENU_SCENE := "res://scenes/technical_boot.tscn"
+const MENU_SCENE := "res://scenes/garage/garage.tscn"
 
 var phase: Phase = Phase.BLOCKED
 var track: Track
@@ -33,6 +33,11 @@ var _energy_tick: float = 0.0
 var _player_flags := {"drift": false, "nitro": false}
 
 
+var events: EventService
+var event_mode: bool = false
+var event_node_idx: int = -1
+
+
 func _ready() -> void:
 	# Автолоад Profile есть в обычном запуске; в --script-тестах может отсутствовать.
 	prof = get_tree().root.get_node_or_null("Profile") as ProfileService
@@ -40,6 +45,13 @@ func _ready() -> void:
 		prof = load("res://scripts/profile.gd").new() as ProfileService
 		prof.name = "Profile"
 		get_tree().root.add_child(prof)
+	events = EventService.new(prof)
+	# Режим события (Y.5): билет зарезервирован гаражем на controlled start —
+	# гонка стартует без списания основной энергии.
+	var pending_evt := str(prof.event_state.get("pendingAttempt", ""))
+	event_mode = pending_evt != ""
+	if event_mode:
+		event_node_idx = int(prof.event_state.get("pendingNode", -1))
 	_build_environment()
 	track = Track.new()
 	track.name = "Track"
@@ -67,26 +79,38 @@ func _ready() -> void:
 	player.finished.connect(_on_player_finished)
 	player.flags_changed.connect(_on_flags_changed)
 
-	# Гейт энергии: без зарезервированной стоимости — старт невозможен (AB.3/AA.5).
-	var res: Dictionary = prof.begin_race_start()
-	if bool(res.get("ok", false)):
+	if event_mode:
+		# Серия спецсобытия стартует без проверки основной энергии (Y.5).
 		phase = Phase.COUNTDOWN
 		_countdown_s = 3.4
 		hud.show_countdown("3")
+		hud.race_status_label.text = "СПЕЦСОБЫТИЕ · узел %d/%d" % [
+			event_node_idx + 1, EventService.NODES.size()
+		]
 	else:
-		phase = Phase.BLOCKED
-		hud.show_shortage(
-			int(res.get("have", 0)),
-			prof.RACE_COST,
-			prof.seconds_to_next()
-		)
+		# Гейт энергии: без зарезервированной стоимости — старт невозможен (AB.3/AA.5).
+		var res: Dictionary = prof.begin_race_start()
+		if bool(res.get("ok", false)):
+			phase = Phase.COUNTDOWN
+			_countdown_s = 3.4
+			hud.show_countdown("3")
+		else:
+			phase = Phase.BLOCKED
+			hud.show_shortage(
+				int(res.get("have", 0)),
+				prof.RACE_COST,
+				prof.seconds_to_next()
+			)
 	_refresh_energy_label()
 
 
 func _exit_tree() -> void:
 	# Отмена до подтверждения (выход в меню во время отсчёта) — возврат резерва.
 	if not _start_confirmed and prof != null:
-		prof.cancel_race_start()
+		if event_mode and events != null:
+			events.cancel_attempt(prof.now())
+		else:
+			prof.cancel_race_start()
 
 
 func _build_environment() -> void:
@@ -120,6 +144,11 @@ func _spawn_cars() -> void:
 	player.name = "PlayerCar"
 	add_child(player)
 	player.setup_car(track, "player", Color(0.12, 0.55, 0.9), true)
+	# Выбранная машина (Y.3/R3.2): параметры из каталога.
+	var car_def: Dictionary = CarCatalog.get_car(str(prof.selected_car_id))
+	if not car_def.is_empty():
+		player.max_speed = float(car_def.get("maxSpeed", player.max_speed))
+		player.base_accel = float(car_def.get("accel", player.base_accel))
 	var g: Dictionary = track.grid_transform(2, 0.0)
 	player.reset_for_grid(g["pos"], g["yaw"], int(g["idx"]))
 
@@ -170,7 +199,10 @@ func _physics_process(dt: float) -> void:
 				hud.show_countdown("ПУСК!")
 			if _countdown_s <= 0.0:
 				_start_confirmed = true
-				prof.confirm_race_start()
+				if event_mode:
+					events.confirm_attempt(prof.now())
+				else:
+					prof.confirm_race_start()
 				hud.hide_countdown()
 				phase = Phase.RACING
 				race_time_s = 0.0
@@ -197,7 +229,19 @@ func _on_player_finished() -> void:
 	phase = Phase.FINISHED
 	_update_positions()
 	var time_ms := int(race_time_s * 1000.0)
-	var reward: Dictionary = prof.grant_race_rewards(_rank, _best_lap_ms)
+	var reward: Dictionary
+	if event_mode:
+		# Награда узла события (R3.1): без основной награды гонки — без двойного дипа.
+		var eres: Dictionary = events.complete_node(_rank, prof.now())
+		reward = {
+			"cash": int(eres.get("cash", 0)),
+			"blueprints": int(eres.get("blueprints", 0)),
+			"event": true,
+			"completed": bool(eres.get("completed", false)),
+			"stars": int(eres.get("stars", 0)),
+		}
+	else:
+		reward = prof.grant_race_rewards(_rank, _best_lap_ms)
 	hud.show_result(_rank, RIVAL_COUNT + 1, time_ms, _best_lap_ms, reward)
 	hud.set_energy(prof.energy, prof.ENERGY_CAP, prof.seconds_to_next())
 
@@ -272,6 +316,10 @@ func _on_restart_requested() -> void:
 
 
 func _on_retry() -> void:
+	if event_mode:
+		# Билет уже потрачен: новая попытка резервируется из гаража (Y.5).
+		get_tree().change_scene_to_file(MENU_SCENE)
+		return
 	get_tree().change_scene_to_file(RACE_SCENE)
 
 
@@ -285,7 +333,10 @@ func _on_menu() -> void:
 func debug_finish_race() -> void:
 	if phase == Phase.COUNTDOWN:
 		_start_confirmed = true
-		prof.confirm_race_start()
+		if event_mode:
+			events.confirm_attempt(prof.now())
+		else:
+			prof.confirm_race_start()
 		hud.hide_countdown()
 		phase = Phase.RACING
 	if phase != Phase.RACING:

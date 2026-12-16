@@ -5,8 +5,9 @@ extends BaseCar
 ## от частоты кадров (контракт AA: NitroEdge → очередь до обработки шага).
 ## Drift и Nitro — независимые флаги, одновременно разрешены.
 
-const MAX_SPEED := 50.0
-const ACCEL := 9.0
+## Переопределяются из каталога выбранной машины (Y.3: игрок выбирает машину).
+var max_speed: float = 50.0
+var base_accel: float = 9.0
 const GRIP := 7.0
 
 var _nitro_queue: bool = false
@@ -49,7 +50,7 @@ func _physics_process(dt: float) -> void:
 	if input_override.has("steer"):
 		steer = clampf(float(input_override["steer"]), -1.0, 1.0)
 
-	var accel := ACCEL
+	var accel := base_accel
 	if nitro_active:
 		accel *= 1.85
-	apply_arcade_forces(dt, throttle, brake, steer, GRIP, MAX_SPEED, accel)
+	apply_arcade_forces(dt, throttle, brake, steer, GRIP, max_speed, accel)

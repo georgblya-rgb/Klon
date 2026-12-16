@@ -21,13 +21,14 @@ func _ready() -> void:
 		"«Каскад: Ночные заезды» · v%s · Godot %s.%s.%s\n" % [version, v.major, v.minor, v.patch]
 		+ "Android APK · minSdk 34 · arm64-v8a · ТЕХНИЧЕСКАЯ СБОРКА (не финальная игра)"
 	)
+	race_button.text = "ГАРАЖ И СТАРТ"
 	race_button.pressed.connect(_on_race_pressed)
 	reset_button.pressed.connect(_on_reset_pressed)
 	_refresh_energy()
 
 
 func _on_race_pressed() -> void:
-	get_tree().change_scene_to_file("res://scenes/race/race.tscn")
+	get_tree().change_scene_to_file("res://scenes/garage/garage.tscn")
 
 
 func _on_reset_pressed() -> void:

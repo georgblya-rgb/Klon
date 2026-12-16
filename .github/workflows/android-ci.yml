@@ -227,7 +227,7 @@ jobs:
         run: |
           set -euo pipefail
           FAILED=0
-          for T in test_profile test_track test_race_flow compile_shaders test_scripts_compile test_catalog_profile test_event; do
+          for T in test_profile test_track test_race_flow compile_shaders test_scripts_compile test_catalog_profile test_event test_vertical_scenario; do
             echo "===== $T ====="
             if ! "$HOME/godot-bin/godot" --headless --path . --script "res://tests/${T}.gd" \
                 > "build/android/evidence/${T}.log" 2>&1; then
@@ -267,6 +267,19 @@ jobs:
             exit 1
           fi
           echo "Race smoke clean"
+          # Гараж — хаб этапа 2.5 (витрина/событие): тот же смоук-паттерн.
+          if ! "$HOME/godot-bin/godot" --headless --path . --quit-after 120 \
+              res://scenes/garage/garage.tscn > build/android/evidence/smoke_garage.log 2>&1; then
+            echo "::error::Garage smoke exited non-zero:"
+            echo "::error::$(tail -n 40 build/android/evidence/smoke_garage.log | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')"
+            exit 1
+          fi
+          if grep -nE "SCRIPT ERROR|^ERROR:" build/android/evidence/smoke_garage.log; then
+            ERRS=$(grep -nE "SCRIPT ERROR|^ERROR:" build/android/evidence/smoke_garage.log | head -n 20 | awk 'BEGIN{ORS=""} NR>1{printf "%%0A"} {printf "%s", $0}')
+            echo "::error::Runtime errors in garage smoke:$ERRS"
+            exit 1
+          fi
+          echo "Garage smoke clean"
 
       # --- Регрессионная проба кадрового бюджета (не аппаратный замер AA.2!) ---
       - name: Frame budget probe (script+physics regression)

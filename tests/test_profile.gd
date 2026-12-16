@@ -35,6 +35,7 @@ func _make_profile(path: String) -> ProfileService:
 	p.save_path = path
 	p.delete_save_files()
 	root.add_child(p)
+	p.load_now()  # явно: _ready отложен до первого кадра в SceneTree --script
 	return p
 
 

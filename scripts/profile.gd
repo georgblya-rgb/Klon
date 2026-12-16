@@ -262,6 +262,7 @@ func apply_state(data: Dictionary) -> void:
 			owned_cars.append(str(c))
 	best_lap_ms = maxi(int(data.get("bestLapMs", 0)), 0)
 	races_played = maxi(int(data.get("racesPlayed", 0)), 0)
+	selected_car_id = str(data.get("selectedCarId", ""))
 	purchase_journal = []
 	var pj: Variant = data.get("purchaseJournal", [])
 	if pj is Array:

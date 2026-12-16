@@ -62,6 +62,8 @@ var _paused: bool = false
 var _fps_ema: float = 90.0
 var _res_timer_s: float = 0.0
 var _fps_label: Label = null
+## Линии скорости (spec-007 G2): полноэкранный квад со штриховым шейдером.
+var _speed_fx_mat: ShaderMaterial = null
 
 
 func _ready() -> void:
@@ -137,6 +139,20 @@ func _ready() -> void:
 	_fps_label.offset_bottom = 42.0
 	_fps_label.visible = QualityManager.show_fps
 	layer.add_child(_fps_label)
+
+	# Линии скорости/нитро: радиальные штрихи по краям (дешёвый пост-эффект).
+	var fx := ColorRect.new()
+	fx.name = "SpeedLines"
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.anchor_right = 1.0
+	fx.anchor_bottom = 1.0
+	var fx_shader := load("res://fx/speed_lines.gdshader") as Shader
+	if fx_shader != null:
+		_speed_fx_mat = ShaderMaterial.new()
+		_speed_fx_mat.shader = fx_shader
+		fx.material = _speed_fx_mat
+		fx.color = Color(1, 1, 1, 0)
+		layer.add_child(fx)
 	hud.restart_requested.connect(_on_restart_requested)
 	hud.retry_requested.connect(_on_retry)
 	hud.menu_requested.connect(_on_menu)
@@ -310,6 +326,13 @@ func _process(dt: float) -> void:
 	if dt <= 0.0:
 		return
 	_fps_ema = lerpf(_fps_ema, 1.0 / dt, 0.04)
+	if _speed_fx_mat != null and player != null:
+		var sp: float = player.speed_ms()
+		var want: float = clampf((sp - 26.0) / 24.0, 0.0, 1.0) * 0.5
+		if player.nitro_active:
+			want = maxf(want, 0.85)
+		var cur: float = float(_speed_fx_mat.get_shader_parameter("strength"))
+		_speed_fx_mat.set_shader_parameter("strength", lerpf(cur, want, clampf(dt * 6.0, 0.0, 1.0)))
 	if _fps_label != null and _fps_label.visible:
 		_fps_label.text = "%d FPS · x%.2f" % [int(_fps_ema + 0.5), get_window().scaling_3d_scale]
 	_res_timer_s += dt

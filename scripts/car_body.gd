@@ -15,9 +15,13 @@ const WHEEL_R := 0.335
 static func make_paint(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
-	m.metallic = 0.55
-	m.metallic_specular = 0.9
-	m.roughness = 0.22  # «лак»: отражения вдоль кривизны (AA.3, в бюджете mobile)
+	m.metallic = 0.65
+	m.metallic_specular = 0.95
+	m.roughness = 0.18  # «лак»: отражения вдоль кривизны (AA.3, в бюджете mobile)
+	# Clearcoat — второй слой лака (NFS-глянец; поддерживается mobile renderer).
+	m.clearcoat_enabled = true
+	m.clearcoat = 0.65
+	m.clearcoat_roughness = 0.12
 	return m
 
 
@@ -96,14 +100,75 @@ static func build(parent: Node3D, paint: Color, hero_lights: bool = true, visual
 	var grille := _box(Vector3(BODY_W * 0.6, 0.18, 0.06), trim)
 	_place(grille, Vector3(0, 0.4, -BODY_L * 0.5 + 0.02))
 	parent.add_child(grille)
+	# Жалюзи решётки + вентиляция капота.
+	for gy: float in [0.34, 0.40, 0.46]:
+		var slat := _box(Vector3(BODY_W * 0.56, 0.02, 0.03), chrome)
+		_place(slat, Vector3(0, gy, -BODY_L * 0.5 + 0.055))
+		parent.add_child(slat)
+	for side: float in [-1.0, 1.0]:
+		var vent := _box(Vector3(0.3, 0.03, 0.22), trim)
+		_place(vent, Vector3(side * 0.34, 0.665, -BODY_L * 0.5 + 0.72))
+		parent.add_child(vent)
+	# Боковые юбки.
+	for side: float in [-1.0, 1.0]:
+		var skirt := _box(Vector3(0.09, 0.1, 2.7), trim)
+		_place(skirt, Vector3(side * BODY_W * 0.5, 0.17, 0.0))
+		parent.add_child(skirt)
+	# Задний диффузор с лопатями + выхлопные выпуски (NFS-хвост).
+	var diff := _box(Vector3(BODY_W * 0.82, 0.12, 0.42), trim)
+	_place(diff, Vector3(0, 0.17, BODY_L * 0.5 - 0.26))
+	parent.add_child(diff)
+	for fx: float in [-0.55, 0.0, 0.55]:
+		var fin := _box(Vector3(0.05, 0.15, 0.36), trim)
+		_place(fin, Vector3(fx * BODY_W * 0.7, 0.14, BODY_L * 0.5 - 0.26))
+		parent.add_child(fin)
+	for side: float in [-1.0, 1.0]:
+		var exhaust := MeshInstance3D.new()
+		var em := CylinderMesh.new()
+		em.top_radius = 0.055
+		em.bottom_radius = 0.055
+		em.height = 0.2
+		exhaust.mesh = em
+		exhaust.material_override = chrome
+		exhaust.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		_place(exhaust, Vector3(side * 0.5, 0.3, BODY_L * 0.5 + 0.02))
+		parent.add_child(exhaust)
 
 	# Оптика: тонкие вертикальные секции (своя световая подпись, AB.1).
-	var light_mat := _emissive(Color(1.0, 0.92, 0.75), 2.4 if hero_lights else 1.6)
-	var stop_mat := _emissive(Color(1.0, 0.12, 0.08), 2.2)
+	var light_mat := _emissive(Color(1.0, 0.94, 0.80), 3.2 if hero_lights else 2.2)
+	var stop_mat := _emissive(Color(1.0, 0.12, 0.08), 3.4)
+	var lens := _mat(Color(0.85, 0.9, 1.0), 0.06, 0.1)
+	lens.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lens.albedo_color.a = 0.55
+	lens.emission_enabled = true
+	lens.emission = Color(1.0, 0.95, 0.85)
+	lens.emission_energy_multiplier = 1.4
 	for side: float in [-1.0, 1.0]:
 		var hl := _box(Vector3(0.1, 0.14, 0.07), light_mat)
 		_place(hl, Vector3(side * BODY_W * 0.36, 0.52, -BODY_L * 0.5 + 0.04))
 		parent.add_child(hl)
+		# Линза-капля поверх оптики (NFS-оптика, AB.1: свои формы).
+		var lz := MeshInstance3D.new()
+		var lzs := SphereMesh.new()
+		lzs.radius = 0.5
+		lzs.height = 1.0
+		lz.mesh = lzs
+		lz.material_override = lens
+		lz.scale = Vector3(0.30, 0.17, 0.10)
+		_place(lz, Vector3(side * BODY_W * 0.36, 0.52, -BODY_L * 0.5 + 0.01))
+		parent.add_child(lz)
+	# Прожекторы героя (High+): реальный свет на дороге, без теней (бюджет).
+	if hero_lights and QualityManager.shadows_enabled():
+		for side2: float in [-1.0, 1.0]:
+			var sl := SpotLight3D.new()
+			sl.light_color = Color(1.0, 0.95, 0.85)
+			sl.light_energy = 1.6
+			sl.spot_range = 34.0
+			sl.spot_angle = 27.0
+			sl.spot_angle_attenuation = 1.3
+			sl.position = Vector3(side2 * BODY_W * 0.34, 0.55, -BODY_L * 0.5)
+			sl.rotation_degrees = Vector3(-11.0, 0.0, 0.0)
+			parent.add_child(sl)
 	var tailbar := _box(Vector3(BODY_W * 0.8, 0.07, 0.06), stop_mat)
 	_place(tailbar, Vector3(0, 0.66, BODY_L * 0.5 - 0.02))
 	parent.add_child(tailbar)
@@ -159,15 +224,36 @@ static func build(parent: Node3D, paint: Color, hero_lights: bool = true, visual
 			tyre.material_override = tire
 			tyre.rotation_degrees = Vector3(0, 0, 90)
 			wheel.add_child(tyre)
+			# Хаб диска (открытый, спицы читаются как литой диск).
 			var disc := MeshInstance3D.new()
 			var dmesh := CylinderMesh.new()
-			dmesh.top_radius = WHEEL_R * 0.62
-			dmesh.bottom_radius = WHEEL_R * 0.62
-			dmesh.height = 0.27
+			dmesh.top_radius = WHEEL_R * 0.30
+			dmesh.bottom_radius = WHEEL_R * 0.30
+			dmesh.height = 0.10
 			disc.mesh = dmesh
 			disc.material_override = disc_mat
 			disc.rotation_degrees = Vector3(0, 0, 90)
+			disc.position = Vector3(x * 0.05, 0.0, 0.0)
 			wheel.add_child(disc)
+			#5 спиц наружу + тормозной ротор + красный суппорт.
+			for si: int in 5:
+				var spoke := _box(Vector3(0.05, 0.05, WHEEL_R * 1.7), disc_mat)
+				spoke.rotation_degrees = Vector3(float(si) * 72.0, 0.0, 0.0)
+				spoke.position = Vector3(x * 0.04, 0.0, 0.0)
+				wheel.add_child(spoke)
+			var rotor := MeshInstance3D.new()
+			var rmesh := CylinderMesh.new()
+			rmesh.top_radius = WHEEL_R * 0.62
+			rmesh.bottom_radius = WHEEL_R * 0.62
+			rmesh.height = 0.05
+			rotor.mesh = rmesh
+			rotor.material_override = _mat(Color(0.32, 0.30, 0.28), 0.5, 0.9)
+			rotor.rotation_degrees = Vector3(0, 0, 90)
+			rotor.position = Vector3(-x * 0.02, 0.0, 0.0)
+			wheel.add_child(rotor)
+			var caliper := _box(Vector3(0.07, 0.15, 0.1), _mat(Color(0.78, 0.1, 0.08), 0.4, 0.2))
+			caliper.position = Vector3(0.0, WHEEL_R * 0.5, 0.0)
+			wheel.add_child(caliper)
 			_place(wheel, Vector3(x * (BODY_W * 0.5 - 0.06), WHEEL_R, z * 1.32))
 			parent.add_child(wheel)
 

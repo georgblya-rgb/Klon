@@ -86,11 +86,11 @@ func test_purchase_via_catalog() -> bool:
 	var ok := true
 	var car: Dictionary = CarCatalog.get_car(CarCatalog.DELTA_ID)
 	ok = ok and int(car.get("priceCash", 0)) == 3000 and int(car.get("priceBlueprints", 0)) == 3
-	# Без чертежей — отказ, баланс не тронут.
-	p.cash = 2000
+	# Без чертежей (наличные хватает) — отказ, баланс не тронут.
+	p.cash = 4000
 	var r1: Dictionary = p.try_purchase_car(CarCatalog.DELTA_ID)
 	ok = ok and not bool(r1.get("ok", true)) and str(r1.get("reason", "")) == "blueprints"
-	ok = ok and p.cash == 2000 and p.owned_cars == [CarCatalog.STARTER_ID]
+	ok = ok and p.cash == 4000 and p.owned_cars == [CarCatalog.STARTER_ID]
 	# Без наличных при наличии чертежей — отказ, ничего не списано.
 	p.cash = 100
 	p.blueprints[CarCatalog.DELTA_ID] = 5

@@ -16,6 +16,7 @@ config/quit_on_go_back=false
 [autoload]
 
 Profile="*res://scripts/profile.gd"
+Sound="*res://scripts/sound_manager.gd"
 
 [display]
 

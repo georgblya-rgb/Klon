@@ -12,6 +12,7 @@ extends RigidBody3D
 signal lap_changed(lap: int)
 signal finished
 signal flags_changed(drift: bool, nitro: bool)
+signal crashed(intensity: float)
 
 const ROAD_HALF := 6.0
 const OFFROAD_LIMIT := ROAD_HALF + 1.6
@@ -49,6 +50,10 @@ func setup_car(p_track: Track, p_id: String, paint: Color, hero: bool) -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0.0, -0.3, 0.0)
 	continuous_cd = true
+	# Контакты для звука столкновений (Часть16.2): сила удара по Δv.
+	contact_monitor = true
+	max_contacts_reported = 4
+	body_entered.connect(_on_contact_body)
 	# Гоночные тела не засыпают: спящий RigidBody игнорирует apply_central_force,
 	# и стартующая с сетки машина оставалась стоять навсегда.
 	can_sleep = false
@@ -247,7 +252,17 @@ func tick_nitro(dt: float, held: bool) -> void:
 		flags_changed.emit(drift_active, nitro_active)
 
 
+var _prev_contact_vel := Vector3.ZERO
+
+
+func _on_contact_body(_body: Node) -> void:
+	var dv := (_prev_contact_vel - linear_velocity).length()
+	if dv > 5.0:
+		crashed.emit(clampf(dv / 30.0, 0.15, 1.0))
+
+
 func _physics_process(dt: float) -> void:
+	_prev_contact_vel = linear_velocity
 	if track == null:
 		return
 	_update_track_state(dt)

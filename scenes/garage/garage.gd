@@ -24,6 +24,8 @@ var _cars_sig := ""
 var _event_sig := ""
 var _archive_box: HBoxContainer
 var _arch_sig := ""
+var _music_slider: HSlider
+var _sfx_slider: HSlider
 
 
 func _ready() -> void:
@@ -127,6 +129,15 @@ func _build_ui() -> void:
 	_archive_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_archive_box.add_theme_constant_override("separation", 8)
 	root.add_child(_archive_box)
+
+	# Настройки звука (16.3): слайдеры Music/SFX с сохранением.
+	var snd_row := HBoxContainer.new()
+	snd_row.name = "SoundRow"
+	snd_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	snd_row.add_theme_constant_override("separation", 16)
+	root.add_child(snd_row)
+	_music_slider = _mk_vol_slider(snd_row, "Музыка", true)
+	_sfx_slider = _mk_vol_slider(snd_row, "SFX", false)
 
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 22)
@@ -384,6 +395,47 @@ func _update_event_info() -> void:
 		(" · +1 через %d:%02d" % [tnext / 60, tnext % 60]) if tnext > 0 else "",
 		CarCatalog.EVENT_COMPENSATION_CASH,
 	]
+
+
+func _snd_node() -> Variant:
+	return get_tree().root.get_node_or_null("Sound")
+
+
+func _mk_vol_slider(parent: Control, title: String, is_music: bool) -> HSlider:
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lbl := Label.new()
+	lbl.text = title
+	lbl.add_theme_font_size_override("font_size", 20)
+	col.add_child(lbl)
+	var sl := HSlider.new()
+	sl.min_value = 0.0
+	sl.max_value = 100.0
+	sl.step = 1.0
+	sl.custom_minimum_size = Vector2(200, 0)
+	sl.focus_mode = Control.FOCUS_NONE
+	var snd: Variant = _snd_node()
+	if snd != null:
+		sl.value = snd.music_pct if is_music else snd.sfx_pct
+	if is_music:
+		sl.value_changed.connect(_on_music_vol)
+	else:
+		sl.value_changed.connect(_on_sfx_vol)
+	col.add_child(sl)
+	parent.add_child(col)
+	return sl
+
+
+func _on_music_vol(v: float) -> void:
+	var s2: Variant = _snd_node()
+	if s2 != null:
+		s2.set_music_volume(v)
+
+
+func _on_sfx_vol(v: float) -> void:
+	var s2: Variant = _snd_node()
+	if s2 != null:
+		s2.set_sfx_volume(v)
 
 
 func _reward_label(eid: String) -> String:

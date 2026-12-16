@@ -28,6 +28,8 @@ var race_time_s: float = 0.0
 var _lap_started_s: float = 0.0
 var _best_lap_ms: int = 0
 var _countdown_s: float = 0.0
+var _cd_shown := -2  # последняя показанная цифра отсчёта (для бипов)
+var _snd: Variant = null  # автолоад Sound (строковый поиск — без compile-зависимости)
 var _start_confirmed: bool = false
 var _rank: int = 1
 var _hud_tick: float = 0.0
@@ -98,6 +100,10 @@ func _ready() -> void:
 	player.lap_changed.connect(_on_player_lap)
 	player.finished.connect(_on_player_finished)
 	player.flags_changed.connect(_on_flags_changed)
+	player.crashed.connect(_on_player_crashed)
+	_snd = root.get_node_or_null("Sound")
+	if _snd != null:
+		_snd.play_music("race")
 
 	if event_mode:
 		# Серия спецсобытия стартует без проверки основной энергии (Y.5).
@@ -125,6 +131,11 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _snd != null:
+		_snd.engine_off()
+		_snd.set_nitro(false)
+		_snd.set_drift(0.0)
+		_snd.stop_music()
 	# Пауза не должна пережить сцену (get_tree().paused — глобальное состояние).
 	if _paused:
 		set_paused(false)
@@ -225,6 +236,16 @@ func _physics_process(dt: float) -> void:
 				hud.show_countdown(str(shown))
 			else:
 				hud.show_countdown("ПУСК!")
+			var cd_key := maxi(shown, 0)
+			if shown < 1:
+				cd_key = -1  # «ПУСК!»
+			if cd_key != _cd_shown:
+				_cd_shown = cd_key
+				if _snd != null:
+					if cd_key >= 1 and cd_key <= 3:
+						_snd.countdown_beep()
+					elif cd_key == -1:
+						_snd.start_horn()
 			if _countdown_s <= 0.0:
 				_start_confirmed = true
 				if event_mode:
@@ -238,6 +259,12 @@ func _physics_process(dt: float) -> void:
 		Phase.RACING:
 			race_time_s += dt
 			_check_finish()
+			if _snd != null:
+				# Мотор/скрип/ветер по скорости и газу (16.2).
+				var s01 := clampf(player.speed_ms() / 60.0, 0.0, 1.0)
+				var th := 1.0 if Input.is_action_pressed("throttle") else 0.0
+				_snd.set_engine(s01, th)
+				_snd.set_drift(1.0 if player.drift_active else 0.0)
 			_update_positions()
 			_check_lap_times()
 		Phase.FINISHED:
@@ -256,6 +283,19 @@ func _on_player_finished() -> void:
 		return
 	phase = Phase.FINISHED
 	_update_positions()
+	var win := _rank == 1
+	if event_mode:
+		win = _rank <= int(EventService.NODES[clampi(event_node_idx, 0, EventService.NODES.size() - 1)]["targetPlace"])
+	elif career_idx >= 0:
+		win = _rank <= int(CareerService.event_at(career_idx).get("targetPlace", 1))
+	if _snd != null:
+		_snd.engine_off()
+		_snd.set_nitro(false)
+		_snd.set_drift(0.0)
+		if win:
+			_snd.jingle_win()
+		else:
+			_snd.jingle_lose()
 	var time_ms := int(race_time_s * 1000.0)
 	var reward: Dictionary
 	if event_mode:
@@ -308,6 +348,14 @@ func _on_flags_changed(drift: bool, nitro: bool) -> void:
 	_player_flags["drift"] = drift
 	_player_flags["nitro"] = nitro
 	hud.set_flags(drift, nitro)
+	if _snd != null:
+		_snd.set_nitro(nitro)  # шипение + утюнка музыки (16.3)
+
+
+func _on_player_crashed(intensity: float) -> void:
+	if _snd != null:
+		_snd.crash(intensity)
+		_snd.duck(0.75, 0.4)
 
 
 func _update_positions() -> void:
@@ -400,6 +448,11 @@ func set_paused(p: bool) -> void:
 	get_tree().paused = p
 	if pause_overlay != null:
 		pause_overlay.visible = p
+	if _snd != null:
+		if p:
+			_snd.engine_off()
+			_snd.set_drift(0.0)
+			_snd.set_nitro(false)
 
 
 func _on_pause_restart() -> void:

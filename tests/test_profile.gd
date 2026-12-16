@@ -157,7 +157,7 @@ func test_atomic_purchase() -> bool:
 	ok = ok and not bool(r1.get("ok", false)) and str(r1.get("reason", "")) == "blueprints"
 	ok = ok and p.cash == ProfileService.SLICE_CAR_PRICE_CASH
 	ok = ok and int(p.blueprints[car]) == ProfileService.SLICE_CAR_PRICE_BLUEPRINTS - 1
-	ok = ok and p.purchase_journal.is_empty() and p.owned_cars.is_empty()
+	ok = ok and p.purchase_journal.is_empty() and p.owned_cars == [CarCatalog.STARTER_ID]
 	# Не хватает наличных → отказ, ничего не списано.
 	p.blueprints[car] = ProfileService.SLICE_CAR_PRICE_BLUEPRINTS
 	p.cash = ProfileService.SLICE_CAR_PRICE_CASH - 1

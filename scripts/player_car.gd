@@ -9,6 +9,9 @@ extends BaseCar
 var max_speed: float = 50.0
 var base_accel: float = 9.0
 const GRIP := 7.0
+## Множители тюнинга/setup (Часть13) — ставит race при спавне.
+var grip_scale := 1.0
+var brake_scale := 1.0
 
 ## Последнее прочитанное значение газа — для шкалы тяги HUD.
 var last_throttle: float = 0.0
@@ -46,4 +49,4 @@ func _physics_process(dt: float) -> void:
 	var accel := base_accel
 	if nitro_active:
 		accel *= 1.85
-	apply_arcade_forces(dt, throttle, brake, steer, GRIP, max_speed, accel)
+	apply_arcade_forces(dt, throttle, brake * brake_scale, steer, GRIP * grip_scale, max_speed, accel)

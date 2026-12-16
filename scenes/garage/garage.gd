@@ -28,6 +28,17 @@ var _music_slider: HSlider
 var _sfx_slider: HSlider
 var _scheme_opt: OptionButton
 var _sens_slider: HSlider
+var _slot_btns: Array[Button] = []
+var _swatch_hex: Array[String] = []
+var _swatch_btns: Array[Button] = []
+var _neon_btn: Button
+var _tint_btn: Button
+var _spoiler_btn: Button
+var _disc_btn: Button
+var _df_slider: HSlider
+var _gear_slider: HSlider
+var _tune_title: Label
+var _tune_sig := ""
 
 
 func _ready() -> void:
@@ -187,6 +198,69 @@ func _build_ui() -> void:
 	_mk_check(ctl2, "Вибрация", ControlSettings.vibration, "vibration")
 	_mk_check(ctl2, "Сильная вибрация", ControlSettings.vibration_strong, "strong")
 
+	# Тюнинг (Часть13): слоты апгрейдов, визуал, setup-слайдеры.
+	var tune_col := VBoxContainer.new()
+	tune_col.name = "TuneSection"
+	tune_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tune_col.add_theme_constant_override("separation", 8)
+	root.add_child(tune_col)
+	_tune_title = Label.new()
+	_tune_title.text = "ТЮНИНГ"
+	_tune_title.add_theme_font_size_override("font_size", 26)
+	tune_col.add_child(_tune_title)
+	var slot_row := HBoxContainer.new()
+	slot_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot_row.add_theme_constant_override("separation", 6)
+	tune_col.add_child(slot_row)
+	for i: int in Tuning.SLOTS.size():
+		var sb := Button.new()
+		sb.focus_mode = Control.FOCUS_NONE
+		sb.add_theme_font_size_override("font_size", 16)
+		var idx := i
+		sb.pressed.connect(_on_slot.bind(idx))
+		slot_row.add_child(sb)
+		_slot_btns.append(sb)
+	var vis_row := HBoxContainer.new()
+	vis_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vis_row.add_theme_constant_override("separation", 6)
+	tune_col.add_child(vis_row)
+	for hex: String in Tuning.COLORS:
+		var cb := Button.new()
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.custom_minimum_size = Vector2(40, 34)
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color.html(hex)
+		cb.add_theme_stylebox_override("normal", box)
+		var box_h := StyleBoxFlat.new()
+		box_h.bg_color = Color.html(hex)
+		box_h.border_color = Color(1, 1, 1, 0.7)
+		box_h.set_border_width_all(2)
+		cb.add_theme_stylebox_override("hover", box_h)
+		cb.add_theme_stylebox_override("pressed", box_h)
+		cb.pressed.connect(_on_color.bind(hex))
+		vis_row.add_child(cb)
+		_swatch_hex.append(hex)
+		_swatch_btns.append(cb)
+	var flag_row := HBoxContainer.new()
+	flag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flag_row.add_theme_constant_override("separation", 8)
+	tune_col.add_child(flag_row)
+	_neon_btn = _mk_flag(flag_row, "Неон", "neon")
+	_tint_btn = _mk_flag(flag_row, "Тонировка", "tint")
+	_spoiler_btn = _mk_flag(flag_row, "Спойлер", "spoiler")
+	_disc_btn = Button.new()
+	_disc_btn.focus_mode = Control.FOCUS_NONE
+	_disc_btn.text = "Диски: 1"
+	_disc_btn.add_theme_font_size_override("font_size", 20)
+	_disc_btn.pressed.connect(_on_disc_cycle)
+	flag_row.add_child(_disc_btn)
+	var setup_row := HBoxContainer.new()
+	setup_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	setup_row.add_theme_constant_override("separation", 16)
+	tune_col.add_child(setup_row)
+	_df_slider = _mk_setup_slider(setup_row, "Прижим", "downforce")
+	_gear_slider = _mk_setup_slider(setup_row, "Передатка", "gearing")
+
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 22)
 	_status.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
@@ -319,6 +393,15 @@ func refresh() -> void:
 	if arch_ids != _arch_sig:
 		_arch_sig = arch_ids
 		_rebuild_archive()
+	# Тюнинг: пересборка текстов по составу (машина/уроки/визуал/setup).
+	var tune_sig := "%s|%s|%s|%s" % [
+		_tune_car_id(), str(Profile.upgrades.get(_tune_car_id(), {})),
+		str(Profile.car_visuals.get(_tune_car_id(), {})),
+		str(Profile.car_setup.get(_tune_car_id(), {})),
+	]
+	if tune_sig != _tune_sig:
+		_tune_sig = tune_sig
+		_update_tuning()
 
 
 func _rebuild_cars() -> void:
@@ -537,6 +620,127 @@ func _on_ctl_flag(on: bool, flag: String) -> void:
 		"strong":
 			ControlSettings.vibration_strong = on
 	ControlSettings.save_settings()
+
+
+func _mk_flag(parent: Control, text: String, flag: String) -> Button:
+	var b := Button.new()
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = text
+	b.add_theme_font_size_override("font_size", 20)
+	b.toggled.connect(_on_vis_flag.bind(flag))
+	parent.add_child(b)
+	return b
+
+
+func _mk_setup_slider(parent: Control, title: String, key: String) -> HSlider:
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lbl := Label.new()
+	lbl.text = title
+	lbl.add_theme_font_size_override("font_size", 18)
+	col.add_child(lbl)
+	var sl := HSlider.new()
+	sl.min_value = 0.0
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.custom_minimum_size = Vector2(180, 0)
+	sl.focus_mode = Control.FOCUS_NONE
+	if key == "downforce":
+		sl.value_changed.connect(_on_df_changed)
+	else:
+		sl.value_changed.connect(_on_gear_changed)
+	col.add_child(sl)
+	parent.add_child(col)
+	return sl
+
+
+func _tune_car_id() -> String:
+	return str(Profile.selected_car_id)
+
+
+func _on_slot(idx: int) -> void:
+	var slot := str(Tuning.SLOTS[idx])
+	var cid := _tune_car_id()
+	if cid == "":
+		_msg = "Сначала выберите машину"
+		refresh()
+		return
+	var r: Dictionary = Tuning.buy(Profile, cid, slot)
+	if bool(r.get("ok", false)):
+		_msg = "%s → ур.%d (−%d)" % [str(Tuning.SLOT_NAMES[slot]), int(r["level"]), int(r["cost"])]
+	else:
+		var why := str(r.get("reason", ""))
+		if why == "cash":
+			_msg = "Нужно %d наличных" % int(r.get("need", 0))
+		elif why == "max":
+			_msg = "%s: максимум ур.5" % str(Tuning.SLOT_NAMES[slot])
+		else:
+			_msg = "Покупка невозможна"
+	refresh()
+
+
+func _on_color(hex: String) -> void:
+	var cid := _tune_car_id()
+	if cid == "":
+		_msg = "Сначала выберите машину"
+		refresh()
+		return
+	Tuning.set_visual(Profile, cid, "color", hex)
+	_msg = "Цвет кузова: %s" % hex
+	refresh()
+
+
+func _on_vis_flag(on: bool, flag: String) -> void:
+	var cid := _tune_car_id()
+	if cid == "":
+		return
+	Tuning.set_visual(Profile, cid, flag, on)
+	_msg = "%s: %s" % [flag, "вкл" if on else "выкл"]
+	refresh()
+
+
+func _on_disc_cycle() -> void:
+	var cid := _tune_car_id()
+	if cid == "":
+		return
+	var cur := int(Tuning.visuals(Profile, cid).get("disc", 0))
+	var nxt := (cur + 1) % Tuning.DISC_COLORS.size()
+	Tuning.set_visual(Profile, cid, "disc", nxt)
+	_msg = "Диски: цвет %d" % (nxt + 1)
+	refresh()
+
+
+func _on_df_changed(v: float) -> void:
+	Tuning.set_setup(Profile, _tune_car_id(), "downforce", v)
+
+
+func _on_gear_changed(v: float) -> void:
+	Tuning.set_setup(Profile, _tune_car_id(), "gearing", v)
+
+
+func _update_tuning() -> void:
+	var cid := _tune_car_id()
+	_tune_title.text = "ТЮНИНГ · %s" % (str(CarCatalog.get_car(cid).get("name", "—")) if cid != "" else "—")
+	for i: int in _slot_btns.size():
+		var slot := str(Tuning.SLOTS[i])
+		var lvl := Tuning.level(Profile, cid, slot)
+		var txt := "%s · ур.%d" % [str(Tuning.SLOT_NAMES[slot]), lvl]
+		if lvl < Tuning.MAX_LEVEL:
+			txt += " (%d₡)" % Tuning.cost_for(lvl)
+		else:
+			txt += " ★"
+		_slot_btns[i].text = txt
+	var vis := Tuning.visuals(Profile, cid)
+	for i: int in _swatch_btns.size():
+		_swatch_btns[i].set_pressed_no_signal(str(vis.get("color", "")) == _swatch_hex[i])
+	_neon_btn.set_pressed_no_signal(bool(vis.get("neon", false)))
+	_tint_btn.set_pressed_no_signal(bool(vis.get("tint", false)))
+	_spoiler_btn.set_pressed_no_signal(bool(vis.get("spoiler", false)))
+	_disc_btn.text = "Диски: %d" % (int(vis.get("disc", 0)) + 1)
+	var st := Tuning.setup_vals(Profile, cid)
+	_df_slider.set_value_no_signal(float(st["downforce"]))
+	_gear_slider.set_value_no_signal(float(st["gearing"]))
 
 
 func _reward_label(eid: String) -> String:

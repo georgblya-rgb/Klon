@@ -54,7 +54,7 @@ static func _place(node: Node3D, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO) 
 
 
 ## Собирает визуальный кузов под parent (без коллизии — её добавляет BaseCar).
-static func build(parent: Node3D, paint: Color, hero_lights: bool = true) -> void:
+static func build(parent: Node3D, paint: Color, hero_lights: bool = true, visuals: Dictionary = {}) -> void:
 	var paint_mat := make_paint(paint)
 	var trim := _mat(Color(0.06, 0.06, 0.07), 0.75)
 	var glass := _mat(Color(0.03, 0.05, 0.07), 0.08, 0.2)
@@ -143,6 +143,9 @@ static func build(parent: Node3D, paint: Color, hero_lights: bool = true) -> voi
 
 	# Колёса: резина + диск (хром-диск у героя, матовый у прочих).
 	var disc_mat := chrome if hero_lights else _mat(Color(0.5, 0.5, 0.52), 0.35, 0.8)
+	var disc_idx := int(visuals.get("disc", 0))
+	if disc_idx > 0 and disc_idx < Tuning.DISC_COLORS.size():
+		disc_mat = _mat(Color.html(str(Tuning.DISC_COLORS[disc_idx])), 0.2, 0.9)
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
 			var wheel := Node3D.new()
@@ -167,3 +170,22 @@ static func build(parent: Node3D, paint: Color, hero_lights: bool = true) -> voi
 			wheel.add_child(disc)
 			_place(wheel, Vector3(x * (BODY_W * 0.5 - 0.06), WHEEL_R, z * 1.32))
 			parent.add_child(wheel)
+
+	# Визуал (Часть13): тонировка стёкол, спойлер, неон-подсветка.
+	if bool(visuals.get("tint", false)):
+		glass.albedo_color = Color(0.02, 0.02, 0.03, 0.94)
+	if bool(visuals.get("spoiler", false)):
+		var wing := _box(Vector3(BODY_W * 0.92, 0.07, 0.24), trim)
+		_place(wing, Vector3(0, 1.06, BODY_L * 0.5 - 0.12))
+		parent.add_child(wing)
+		for side: float in [-1.0, 1.0]:
+			var strut := _box(Vector3(0.07, 0.3, 0.1), trim)
+			_place(strut, Vector3(side * BODY_W * 0.3, 0.88, BODY_L * 0.5 - 0.12))
+			parent.add_child(strut)
+	if bool(visuals.get("neon", false)):
+		var glow := OmniLight3D.new()
+		glow.light_color = Color.html(str(visuals.get("neonColor", "#22d3ee")))
+		glow.light_energy = 2.4
+		glow.omni_range = 5.5
+		glow.position = Vector3(0, 0.15, 0)
+		parent.add_child(glow)

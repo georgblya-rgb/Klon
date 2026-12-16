@@ -43,7 +43,7 @@ var _prev_drift: bool = false
 var input_override: Dictionary = {}
 
 
-func setup_car(p_track: Track, p_id: String, paint: Color, hero: bool) -> void:
+func setup_car(p_track: Track, p_id: String, paint: Color, hero: bool, p_visuals: Dictionary = {}) -> void:
 	track = p_track
 	car_id = p_id
 	mass = 1250.0
@@ -86,7 +86,7 @@ func setup_car(p_track: Track, p_id: String, paint: Color, hero: bool) -> void:
 	var visuals := Node3D.new()
 	visuals.name = "Visuals"
 	add_child(visuals)
-	CarBody.build(visuals, paint, hero)
+	CarBody.build(visuals, paint, hero, p_visuals)
 	# Пламени нитро (создаёт CarBody) — для toggle в tick_nitro.
 	nitro_flame = visuals.get_node_or_null("NitroFlames") as Node3D
 

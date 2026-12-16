@@ -48,6 +48,10 @@ var career_progress: Dictionary = {}
 var pending_career_idx := -1
 ## Одноразовый мост режима из гаража (Часть8): quick|drift|timeattack.
 var pending_mode := "quick"
+## Тюнинг (Часть13): апгрейды/визуал/setup по машинам.
+var upgrades: Dictionary = {}      # carId -> {slot: level}
+var car_visuals: Dictionary = {}   # carId -> {color, neon, tint, spoiler, disc}
+var car_setup: Dictionary = {}     # carId -> {downforce, gearing}
 var _pending_start_id: String = ""
 
 
@@ -263,6 +267,9 @@ func reset_profile() -> void:
 	event_state = _default_event_state()
 	event_archive = []
 	event_pinned = ""
+	upgrades = {}
+	car_visuals = {}
+	car_setup = {}
 	career_progress = {}
 	pending_career_idx = -1
 	pending_mode = "quick"
@@ -291,6 +298,9 @@ func capture_state() -> Dictionary:
 		"eventState": event_state.duplicate(true),
 		"eventArchive": event_archive.duplicate(true),
 		"eventPinned": event_pinned,
+		"upgrades": upgrades.duplicate(true),
+		"carVisuals": car_visuals.duplicate(true),
+		"carSetup": car_setup.duplicate(true),
 		"careerProgress": career_progress.duplicate(true),
 	}
 
@@ -352,6 +362,21 @@ func apply_state(data: Dictionary) -> void:
 			if a is Dictionary:
 				event_archive.append((a as Dictionary).duplicate(true))
 	event_pinned = str(data.get("eventPinned", ""))
+	upgrades = {}
+	var ug: Variant = data.get("upgrades", null)
+	if ug is Dictionary:
+		for k: Variant in (ug as Dictionary):
+			upgrades[str(k)] = (ug as Dictionary)[k]
+	car_visuals = {}
+	var cv: Variant = data.get("carVisuals", null)
+	if cv is Dictionary:
+		for k: Variant in (cv as Dictionary):
+			car_visuals[str(k)] = (cv as Dictionary)[k]
+	car_setup = {}
+	var cs: Variant = data.get("carSetup", null)
+	if cs is Dictionary:
+		for k: Variant in (cs as Dictionary):
+			car_setup[str(k)] = (cs as Dictionary)[k]
 	career_progress = {}
 	var cp: Variant = data.get("careerProgress", {})
 	if cp is Dictionary:

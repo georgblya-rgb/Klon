@@ -194,17 +194,30 @@ func _spawn_cars() -> void:
 	player = PlayerCar.new()
 	player.name = "PlayerCar"
 	add_child(player)
-	player.setup_car(track, "player", Color(0.12, 0.55, 0.9), true)
 	# Выбранная машина (Y.3/R3.2); аренда спецсобытия (Z) заменяет её в серии.
 	var pcid := str(prof.selected_car_id)
 	if event_mode:
 		var loaner := str(prof.event_state.get("loanerId", ""))
 		if loaner != "" and CarCatalog.get_car(loaner).size() > 0:
 			pcid = loaner
+	var vis: Dictionary = Tuning.visuals(prof, pcid)
+	var paint := Color(0.12, 0.55, 0.9)
+	var col := str(vis.get("color", ""))
+	if col != "" and Color.html_is_valid(col):
+		paint = Color.html(col)
+	player.setup_car(track, "player", paint, true, vis)
 	var car_def: Dictionary = CarCatalog.get_car(pcid)
 	if not car_def.is_empty():
-		player.max_speed = float(car_def.get("maxSpeed", player.max_speed))
-		player.base_accel = float(car_def.get("baseAccel", player.base_accel))
+		# Тюнинг (Часть13): апгрейды + setup-слайдеры к базе каталога.
+		var st: Dictionary = Tuning.setup_vals(prof, pcid)
+		var gearing := float(st["gearing"])
+		var downforce := float(st["downforce"])
+		var base_spd := float(car_def.get("maxSpeed", player.max_speed))
+		var base_acc := float(car_def.get("baseAccel", player.base_accel))
+		player.max_speed = base_spd * Tuning.speed_mult(prof, pcid) * (1.0 - 0.05 * gearing)
+		player.base_accel = base_acc * Tuning.accel_mult(prof, pcid) * (1.0 + 0.10 * gearing)
+		player.grip_scale = Tuning.grip_mult(prof, pcid) * (1.0 + 0.30 * downforce)
+		player.brake_scale = Tuning.brake_mult(prof, pcid)
 	var g: Dictionary = track.grid_transform(2, 0.0)
 	player.reset_for_grid(g["pos"], g["yaw"], int(g["idx"]))
 

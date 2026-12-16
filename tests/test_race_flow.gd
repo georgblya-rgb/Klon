@@ -143,11 +143,22 @@ func test_player_drives_and_rivals_progress() -> bool:
 			" rivalSleeping=", rival0.sleeping,
 			" pFwd=", race.player.forward_vec(), " rFwd=", rival0.forward_vec(),
 			" rYaw=", rival0.rotation_degrees.y, " pYaw=", race.player.rotation_degrees.y)
+		# С кем контактирует? Кто рядом?
+		rival0.contact_monitor = true
+		rival0.max_contacts_reported = 4
+		await physics_frame
+		print("  contacts=", rival0.get_colliding_bodies(),
+			" roadLen=", race.track.road_length())
+		for c in race.rivals:
+			print("   rival ", c.name, " pos=", c.global_position, " yaw=", c.rotation_degrees.y,
+				" idx=", c.sample_idx)
+		for c in race.traffic:
+			print("   traffic ", c.name, " pos=", c.global_position, " idx=", c.sample_idx)
 		# Прямой тест свободы тела: импульс 4 м/с должен сразу разогнать.
 		rival0.apply_central_impulse(rival0.forward_vec() * 5000.0)
 		await _frames(10)
 		print("  afterImpulse speed=", rival0.speed_ms(), " vel=", rival0.linear_velocity,
-			" pos=", rival0.global_position)
+			" pos=", rival0.global_position, " contacts=", rival0.get_colliding_bodies())
 	race.player.input_override = {}
 	race.free()
 	await _frames(5)

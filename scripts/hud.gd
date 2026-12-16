@@ -7,6 +7,7 @@ extends Control
 ## disabled + «Пока недоступно» (AB.4/AA.5), без обработчика и без сети.
 
 signal restart_requested
+signal pause_requested
 signal menu_requested
 signal retry_requested
 signal shortage_close_requested
@@ -20,6 +21,7 @@ var pos_label: Label
 var time_label: Label
 var energy_label: Label
 var status_label: Label
+var pause_btn: Button
 var build_label: Label
 var countdown_label: Label
 var result_panel: PanelContainer
@@ -71,6 +73,17 @@ func _build_static_labels() -> void:
 	energy_label = _label(Vector2(16, 44), Vector2(760, 34), "ЭНЕРГИЯ —", 24, Color(0.75, 0.85, 0.95))
 	# Строка режима (спецсобытие/карьера) — под энергей.
 	status_label = _label(Vector2(16, 78), Vector2(760, 34), "", 24, Color(0.55, 0.95, 0.6))
+
+	# Кнопка паузы — верхний левый угол (Часть 7.1, 60×60).
+	pause_btn = Button.new()
+	pause_btn.name = "pause_btn"
+	pause_btn.text = "⏸"
+	pause_btn.focus_mode = Control.FOCUS_NONE
+	pause_btn.position = Vector2(16, 118)
+	pause_btn.size = Vector2(60, 60)
+	pause_btn.add_theme_font_size_override("font_size", 30)
+	pause_btn.pressed.connect(func() -> void: pause_requested.emit())
+	add_child(pause_btn)
 
 	# Правый верхний блок: позиция/круг/время/сектор (асимметрия панели).
 	pos_label = _label(Vector2(right_x, 12), Vector2(484, 54), "ПОЗ. 1/4", 40, Color(0.95, 0.97, 1.0), HORIZONTAL_ALIGNMENT_RIGHT)

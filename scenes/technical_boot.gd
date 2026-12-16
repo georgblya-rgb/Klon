@@ -62,3 +62,15 @@ func _process(delta: float) -> void:
 	if _energy_tick >= 1.0:
 		_energy_tick = 0.0
 		_refresh_energy()
+
+
+# --- Навигация (spec-006 M1): Android back на главном экране — выход ---------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		get_tree().quit()

@@ -38,6 +38,8 @@ var _player_flags := {"drift": false, "nitro": false}
 var events: EventService
 var event_mode: bool = false
 var event_node_idx: int = -1
+var pause_overlay: PauseOverlay
+var _paused: bool = false
 
 
 func _ready() -> void:
@@ -83,6 +85,8 @@ func _ready() -> void:
 	hud.retry_requested.connect(_on_retry)
 	hud.menu_requested.connect(_on_menu)
 	hud.shortage_close_requested.connect(_on_menu)
+	hud.pause_requested.connect(_on_pause_open)
+	_build_pause_overlay()
 
 	player.lap_changed.connect(_on_player_lap)
 	player.finished.connect(_on_player_finished)
@@ -114,6 +118,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	# Пауза не должна пережить сцену (get_tree().paused — глобальное состояние).
+	if _paused:
+		set_paused(false)
 	# Отмена до подтверждения (выход в меню во время отсчёта) — возврат резерва.
 	if not _start_confirmed and prof != null:
 		if event_mode and events != null:
@@ -348,6 +355,54 @@ func _on_retry() -> void:
 
 
 func _on_menu() -> void:
+	get_tree().change_scene_to_file(MENU_SCENE)
+
+
+# --- Пауза (Часть 7.1, spec-006 M1) ------------------------------------
+
+
+func _build_pause_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "PauseLayer"
+	layer.layer = 6
+	# Узел-родитель ALWAYS: оверлей живёт, пока дерево сцены приостановлено.
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	pause_overlay = PauseOverlay.new()
+	pause_overlay.name = "PauseOverlay"
+	layer.add_child(pause_overlay)
+	pause_overlay.open_requested.connect(_on_pause_open)
+	pause_overlay.resume_requested.connect(func() -> void: set_paused(false))
+	pause_overlay.restart_requested.connect(_on_pause_restart)
+	pause_overlay.menu_requested.connect(_on_pause_menu)
+
+
+func _on_pause_open() -> void:
+	# Android back может прийти дважды (GO_BACK ×2) — «только открыть».
+	if phase == Phase.COUNTDOWN or phase == Phase.RACING:
+		set_paused(true)
+
+
+func set_paused(p: bool) -> void:
+	_paused = p
+	get_tree().paused = p
+	if pause_overlay != null:
+		pause_overlay.visible = p
+
+
+func _on_pause_restart() -> void:
+	set_paused(false)
+	if event_mode:
+		# Билет потрачен: повтор только из гаража (Y.5).
+		get_tree().change_scene_to_file(MENU_SCENE)
+		return
+	if career_idx >= 0 and prof != null:
+		prof.pending_career_idx = career_idx
+	get_tree().change_scene_to_file(RACE_SCENE)
+
+
+func _on_pause_menu() -> void:
+	set_paused(false)
 	get_tree().change_scene_to_file(MENU_SCENE)
 
 

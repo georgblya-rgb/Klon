@@ -11,6 +11,7 @@ run/main_scene="res://scenes/technical_boot.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://icon.svg"
 config/version="0.1.0-technical"
+config/quit_on_go_back=false
 
 [autoload]
 

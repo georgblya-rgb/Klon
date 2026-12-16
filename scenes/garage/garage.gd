@@ -454,3 +454,15 @@ func _on_career_race() -> void:
 		return
 	Profile.pending_career_idx = next_c
 	get_tree().change_scene_to_file(RACE_SCENE)
+
+
+# --- Навигация (spec-006 M1): Android back / ESC — на стартовый экран ---------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_tree().change_scene_to_file(BOOT_SCENE)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		get_tree().change_scene_to_file(BOOT_SCENE)

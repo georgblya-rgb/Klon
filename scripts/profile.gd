@@ -9,7 +9,7 @@ extends Node
 
 signal profile_changed
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const ENERGY_CAP := 12
 const REGEN_EVERY_SECONDS := 480
 ## Проектная цена старта гонки (спринт-круг). Не копия референса (AB.3).
@@ -38,6 +38,10 @@ var race_start_journal: Array[Dictionary] = []
 var selected_car_id: String = ""
 ## Состояние спецсобытия (Y.5): инстанс, статус, билеты, прогресс, ledger.
 var event_state: Dictionary = {}
+## Архив завершённых/вытесненных серий спецсобытий (spec-006 M2, Y.5).
+var event_archive: Array = []
+## Закреплённая серия при повторе из архива: ротация её не вытесняет.
+var event_pinned: String = ""
 ## Прогресс карьеры: {idx: звёзды} (Часть 9). pending_career_idx — одноразовый
 ## мост гараж→гонка (в сейв не пишется).
 var career_progress: Dictionary = {}
@@ -255,6 +259,8 @@ func reset_profile() -> void:
 	race_start_journal = []
 	selected_car_id = ""
 	event_state = _default_event_state()
+	event_archive = []
+	event_pinned = ""
 	career_progress = {}
 	pending_career_idx = -1
 	_pending_start_id = ""
@@ -280,6 +286,8 @@ func capture_state() -> Dictionary:
 		"pendingStartId": _pending_start_id,
 		"selectedCarId": selected_car_id,
 		"eventState": event_state.duplicate(true),
+		"eventArchive": event_archive.duplicate(true),
+		"eventPinned": event_pinned,
 		"careerProgress": career_progress.duplicate(true),
 	}
 
@@ -334,6 +342,13 @@ func apply_state(data: Dictionary) -> void:
 		event_state["tickets"] = tickets
 		event_state["pendingAttempt"] = ""
 		event_state["pendingNode"] = -1
+	event_archive = []
+	var ea: Variant = data.get("eventArchive", [])
+	if ea is Array:
+		for a: Variant in (ea as Array):
+			if a is Dictionary:
+				event_archive.append((a as Dictionary).duplicate(true))
+	event_pinned = str(data.get("eventPinned", ""))
 	career_progress = {}
 	var cp: Variant = data.get("careerProgress", {})
 	if cp is Dictionary:

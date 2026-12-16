@@ -53,8 +53,9 @@ func _initialize() -> void:
 	# --- 5. Спецсобытие до Archived (Y.5) ---
 	_stage = "event"
 	var ev := load("res://scripts/event_service.gd").new(p) as EventService
+	p.event_pinned = "special_03"  # детерминизм M2: награда ka_ebb в любой день
 	var inst: Dictionary = ev.ensure_instance(p.now())
-	ok = ok and _check(str(inst.get("eventId", "")) == EventService.EVENT_ID, "инстанс")
+	ok = ok and _check(str(inst.get("eventId", "")) == "special_03", "инстанс")
 	ok = ok and _check(bool(ev.register(p.now()).get("ok", false)), "регистрация")
 	var energy_pre := p.energy
 	for i: int in EventService.NODES.size():

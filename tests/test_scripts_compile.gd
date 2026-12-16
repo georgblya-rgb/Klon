@@ -14,6 +14,7 @@ func _initialize() -> void:
 		"res://scripts/chase_cam.gd",
 		"res://scripts/hud.gd",
 		"res://scripts/pause_overlay.gd",
+		"res://scripts/special_events.gd",
 		"res://scripts/touch_pad_button.gd",
 		"res://scripts/thrust_scale.gd",
 		"res://scripts/race.gd",

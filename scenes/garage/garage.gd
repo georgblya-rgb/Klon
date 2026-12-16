@@ -22,6 +22,8 @@ var _tick := 0.0
 var scroll: ScrollContainer
 var _cars_sig := ""
 var _event_sig := ""
+var _archive_box: HBoxContainer
+var _arch_sig := ""
 
 
 func _ready() -> void:
@@ -119,6 +121,13 @@ func _build_ui() -> void:
 	_event_buttons.add_theme_constant_override("separation", 8)
 	root.add_child(_event_buttons)
 
+	# Архив серий: кнопки повтора (spec-006 M2, Y.5 — отдельная попытка).
+	_archive_box = HBoxContainer.new()
+	_archive_box.name = "ArchiveBox"
+	_archive_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_archive_box.add_theme_constant_override("separation", 8)
+	root.add_child(_archive_box)
+
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 22)
 	_status.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
@@ -210,12 +219,31 @@ func refresh() -> void:
 			scroll.scroll_vertical = keep
 	var st_ev := events.status()
 	var tk_ev: Dictionary = Profile.event_state.get("tickets", {})
-	var es := "%s|%d|%s|%s" % [st_ev, int(tk_ev.get("count", 0)), str(Profile.event_state.get("progress", {})), _msg]
+	var inst_now: Variant = Profile.event_state.get("instance", null)
+	var eid_now := ""
+	if inst_now is Dictionary:
+		eid_now = str((inst_now as Dictionary).get("eventId", ""))
+	var es := "%s|%s|%d|%s|%s|%s" % [
+		eid_now, st_ev, int(tk_ev.get("count", 0)),
+		str(Profile.event_state.get("progress", {})),
+		str(Profile.event_state.get("loanerId", "")), _msg,
+	]
 	if es != _event_sig:
 		_event_sig = es
 		_rebuild_event()
 	# Временные строки (обратный отсчёт билетов/закрытия) — без пересборки.
 	_update_event_info()
+	# Архив: пересборка только по изменению состава.
+	var arch_ids := ""
+	for a: Variant in Profile.event_archive:
+		if a is Dictionary:
+			var ai: Variant = (a as Dictionary).get("instance", null)
+			if ai is Dictionary:
+				arch_ids += str((ai as Dictionary).get("eventId", "")) + ";"
+	arch_ids += "|pinned=" + str(Profile.event_pinned)
+	if arch_ids != _arch_sig:
+		_arch_sig = arch_ids
+		_rebuild_archive()
 
 
 func _rebuild_cars() -> void:
@@ -335,21 +363,73 @@ func _update_event_info() -> void:
 	var tickets := int(tk.get("count", 0))
 	var tnext := events.seconds_to_ticket()
 	var inst: Dictionary = events.ensure_instance(Profile.now())
-	var line := "Событие %s · состояние: %s · до: %s" % [
-		str(inst.get("eventId", "")), st,
+	var eid := str(inst.get("eventId", ""))
+	var ev := SpecialEvents.by_id(eid)
+	var line := "«%s» · %s · %d сут · состояние: %s · до: %s" % [
+		str(ev.get("title", eid)), str(ev.get("family", "серия")),
+		int(ev.get("days", 7)), st,
 		_time_left(int(inst.get("closesAtUtc", 0))),
 	]
+	var loaner := str(Profile.event_state.get("loanerId", ""))
+	if loaner != "":
+		line += " · аренда: %s" % str(CarCatalog.get_car(loaner).get("name", loaner))
+	line += " · награда: %s" % _reward_label(eid)
 	var progress: Variant = Profile.event_state.get("progress", null)
 	var done := 0
 	if progress is Dictionary:
 		done = (progress as Dictionary).size()
 	line += " · узлов %d/%d" % [done, EventService.NODES.size()]
-	_event_info.text = line + "\nБилеты: %d/%d%s · машина-приз: %s (выдача за все узлы; ужеOwned — компенсация %d)" % [
+	_event_info.text = line + "\nБилеты: %d/%d%s · награда-недовыдача — компенсация %d (ужеOwned)" % [
 		tickets, ProfileService.EVENT_TICKET_CAP,
 		(" · +1 через %d:%02d" % [tnext / 60, tnext % 60]) if tnext > 0 else "",
-		str(CarCatalog.get_car(CarCatalog.EVENT_CAR_ID).get("name", "")),
 		CarCatalog.EVENT_COMPENSATION_CASH,
 	]
+
+
+func _reward_label(eid: String) -> String:
+	var ev := SpecialEvents.by_id(eid)
+	if ev.is_empty():
+		return "—"
+	if str(ev.get("rewardKind", "car")) == "car":
+		var cid := str(ev.get("rewardCarId", ""))
+		return str(CarCatalog.get_car(cid).get("name", cid))
+	return "%d ₡" % int(ev.get("rewardValue", 0))
+
+
+func _rebuild_archive() -> void:
+	for c: Node in _archive_box.get_children():
+		c.free()
+	var shown := 0
+	for a: Variant in Profile.event_archive:
+		if shown >= 6:
+			break
+		if not (a is Dictionary):
+			continue
+		var inst: Variant = (a as Dictionary).get("instance", null)
+		if not (inst is Dictionary):
+			continue
+		var eid := str((inst as Dictionary).get("eventId", ""))
+		var ev := SpecialEvents.by_id(eid)
+		if ev.is_empty():
+			continue
+		var b := Button.new()
+		b.text = "↺ %s" % str(ev["title"])
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size", 22)
+		var id_c := eid
+		b.pressed.connect(func() -> void: _on_archive_restart(id_c))
+		_archive_box.add_child(b)
+		shown += 1
+	_archive_box.visible = shown > 0
+
+
+func _on_archive_restart(event_id: String) -> void:
+	var res: Dictionary = events.activate_from_archive(event_id, Profile.now())
+	if bool(res.get("ok", false)):
+		_msg = "Повтор из архива: «%s» — отдельная попытка (Y.5)." % str(SpecialEvents.by_id(event_id).get("title", event_id))
+	else:
+		_msg = "Повтор недоступен: текущая серия Registered/InProgress — завершите её."
+	refresh()
 
 
 func _add_event_button(text: String, visible_: bool, handler: Callable) -> void:

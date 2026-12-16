@@ -93,24 +93,124 @@ func ensure_instance(now_unix: int) -> Dictionary:
 	var st := _state()
 	var inst: Variant = st.get("instance", null)
 	if inst is Dictionary and not (inst as Dictionary).is_empty():
+		# Ротация (spec-006 M2): окно следующего события вытесняет старое в архив,
+		# если игрок не закрепил серию повтором из архива (event_pinned).
+		var cur_id := SpecialEvents.current_id(now_unix)
+		if str((inst as Dictionary).get("eventId", "")) != cur_id and str(prof.event_pinned) == "":
+			_rotate_to(now_unix, cur_id)
+			st = _state()
+			inst = st.get("instance", null)
+		st["loanerId"] = SpecialEvents.loaner_id(str((inst as Dictionary).get("eventId", "")))
 		catch_up(now_unix)
 		return st.get("instance", {}) as Dictionary
-	var opens := now_unix  # событие открывается сразу; Announced достижим через opensAtUtc в будущем
+	var ev := SpecialEvents.current(now_unix)
+	var closes := SpecialEvents.window_end_unix(now_unix)
+	var pin := str(prof.event_pinned)
+	if pin != "" and not SpecialEvents.by_id(pin).is_empty():
+		# Закреплённая серия (повтор из архива): своё окно — не ротационное.
+		ev = SpecialEvents.by_id(pin)
+		closes = now_unix + DURATION_S
 	var created := {
-		"eventId": EVENT_ID,
+		"eventId": str(ev["id"]),
 		"configVersion": CONFIG_VERSION,
-		"selectedFamily": FAMILY,
+		"selectedFamily": str(ev.get("family", FAMILY)),
 		"startedAtUtc": now_unix,
-		"opensAtUtc": opens,
-		"closesAtUtc": now_unix + DURATION_S,
+		"opensAtUtc": now_unix,
+		"closesAtUtc": closes,
 		"contentHash": "local-%d-%d" % [CONFIG_VERSION, NODES.hash()],
 		"recoveryPolicy": RECOVERY_POLICY,
 	}
 	st["instance"] = created
 	st["status"] = "EntryOpen"
+	st["loanerId"] = SpecialEvents.loaner_id(str(ev["id"]))
 	prof.save_now()
 	prof.profile_changed.emit()
 	return created
+
+
+## Текущий id ротации для момента now_unix.
+static func current_event_id(now_unix: int) -> String:
+	return SpecialEvents.current_id(now_unix)
+
+
+## Вытеснение окна: старая серия уходит в архив, создаётся окно cur_id.
+func _rotate_to(now_unix: int, cur_id: String) -> void:
+	var st := _state()
+	if str(st.get("status", "none")) != "none":
+		var snap: Dictionary = st.duplicate(true)
+		snap["archivedAtUtc"] = now_unix
+		prof.event_archive.append(snap)
+		while prof.event_archive.size() > 24:
+			prof.event_archive.pop_front()
+	prof.event_state = prof._default_event_state()
+	var ev := SpecialEvents.by_id(cur_id)
+	var created := {
+		"eventId": cur_id,
+		"configVersion": CONFIG_VERSION,
+		"selectedFamily": str(ev.get("family", FAMILY)),
+		"startedAtUtc": now_unix,
+		"opensAtUtc": now_unix,
+		"closesAtUtc": SpecialEvents.window_end_unix(now_unix),
+		"contentHash": "local-%d-%d" % [CONFIG_VERSION, NODES.hash()],
+		"recoveryPolicy": RECOVERY_POLICY,
+	}
+	prof.event_state["instance"] = created
+	prof.event_state["status"] = "EntryOpen"
+	prof.event_state["loanerId"] = SpecialEvents.loaner_id(cur_id)
+	prof.save_now()
+	prof.profile_changed.emit()
+
+
+## Повтор из архива (Y.5): отдельная попытка, пин защищает от ротации.
+func activate_from_archive(event_id: String, now_unix: int) -> Dictionary:
+	var st := _state()
+	var s := str(st.get("status", "none"))
+	if s == "InProgress" or s == "Registered" or str(st.get("pendingAttempt", "")) != "":
+		return {"ok": false, "reason": "busy", "state": s}
+	# Текущую незапущенную/завершённую серию — в архив (не теряем прогресс).
+	if s != "none":
+		var snap: Dictionary = st.duplicate(true)
+		snap["archivedAtUtc"] = now_unix
+		prof.event_archive.append(snap)
+	var idx := -1
+	for i: int in prof.event_archive.size():
+		var a: Dictionary = prof.event_archive[i]
+		var ai: Variant = a.get("instance", null)
+		if ai is Dictionary and str((ai as Dictionary).get("eventId", "")) == event_id:
+			idx = i
+			break
+	if idx < 0:
+		return {"ok": false, "reason": "notfound"}
+	var chosen: Dictionary = (prof.event_archive[idx] as Dictionary).duplicate(true)
+	prof.event_archive.remove_at(idx)
+	# Хвост попытки — возврат билета (как в apply_state, Y.5).
+	if str(chosen.get("pendingAttempt", "")) != "":
+		var tk: Variant = chosen.get("tickets", null)
+		var tickets: Dictionary = {"count": ProfileService.EVENT_TICKET_CAP, "nextAt": 0}
+		if tk is Dictionary:
+			tickets = (tk as Dictionary).duplicate()
+		tickets["count"] = mini(int(tickets.get("count", ProfileService.EVENT_TICKET_CAP)) + 1, ProfileService.EVENT_TICKET_CAP)
+		chosen["tickets"] = tickets
+		chosen["pendingAttempt"] = ""
+		chosen["pendingNode"] = -1
+	prof.event_state = chosen
+	prof.event_pinned = event_id
+	prof.save_now()
+	prof.profile_changed.emit()
+	return {"ok": true}
+
+
+## Определение награды текущего инстанса (Z.SE: car/cash/part/vinyl).
+func _event_def() -> Dictionary:
+	var inst: Variant = _state().get("instance", null)
+	var eid := ""
+	if inst is Dictionary:
+		eid = str((inst as Dictionary).get("eventId", ""))
+	var ev := SpecialEvents.by_id(eid)
+	if ev.is_empty():
+		# Легаси-инстанс до ротации: прежняя награда (ka_ebb).
+		ev = {"id": eid, "rewardKind": "car", "rewardCarId": CarCatalog.EVENT_CAR_ID, "rewardValue": 0}
+	return ev
 
 
 func status() -> String:
@@ -294,18 +394,29 @@ func claim_rewards(now_unix: int) -> Dictionary:
 	var s := str(st.get("status", "none"))
 	if s != "RewardReady" and not (s == "Expired" and _all_nodes_done()):
 		return {"ok": false, "reason": "state", "state": s}
+	var ev := _event_def()
+	var kind := str(ev.get("rewardKind", "car"))
 	var compensation := 0
-	if prof.owned_cars.has(CarCatalog.EVENT_CAR_ID):
-		compensation = CarCatalog.EVENT_COMPENSATION_CASH
-		prof.cash += compensation
+	var car_granted := false
+	if kind == "car":
+		var reward_car := str(ev.get("rewardCarId", CarCatalog.EVENT_CAR_ID))
+		if prof.owned_cars.has(reward_car):
+			compensation = CarCatalog.EVENT_COMPENSATION_CASH
+			prof.cash += compensation
+		else:
+			prof.owned_cars.append(reward_car)
+			car_granted = true
 	else:
-		prof.owned_cars.append(CarCatalog.EVENT_CAR_ID)
+		# cash/part/vinyl: фиксированная награда (part/vinyl — cash-фолбэк до M6).
+		compensation = int(ev.get("rewardValue", 0))
+		prof.cash += compensation
 	st["claimed"] = true
 	st["status"] = "Archived"
+	prof.event_pinned = ""
 	_append_journal("claimed", now_unix, {"compensation": compensation})
 	prof.save_now()
 	prof.profile_changed.emit()
-	return {"ok": true, "car": compensation == 0, "compensation": compensation}
+	return {"ok": true, "car": car_granted, "compensation": compensation}
 
 
 ## Повторный старт из архива — отдельная попытка (Y.5), не вторая выдача.
@@ -335,6 +446,7 @@ func archive(now_unix: int) -> Dictionary:
 	if s not in ["Expired", "RewardReady"]:
 		return {"ok": false, "reason": "state", "state": s}
 	st["status"] = "Archived"
+	prof.event_pinned = ""
 	_append_journal("archived", now_unix, {})
 	prof.save_now()
 	prof.profile_changed.emit()

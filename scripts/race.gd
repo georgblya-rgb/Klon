@@ -62,6 +62,13 @@ func _ready() -> void:
 	if career_idx >= 0:
 		var cev: Dictionary = CareerService.event_at(career_idx)
 		track_variant = int(cev.get("trackVariant", 0))
+	elif event_mode:
+		# Спецсобытие: своя трасса на серию и узел (Z: ротация маршрутов).
+		var inst_v: Variant = prof.event_state.get("instance", null)
+		var ev_id := ""
+		if inst_v is Dictionary:
+			ev_id = str((inst_v as Dictionary).get("eventId", ""))
+		track_variant = SpecialEvents.track_variant_for(ev_id, maxi(event_node_idx, 0))
 	_build_environment()
 	track = Track.new()
 	track.variant_idx = track_variant
@@ -160,8 +167,13 @@ func _spawn_cars() -> void:
 	player.name = "PlayerCar"
 	add_child(player)
 	player.setup_car(track, "player", Color(0.12, 0.55, 0.9), true)
-	# Выбранная машина (Y.3/R3.2): параметры из каталога.
-	var car_def: Dictionary = CarCatalog.get_car(str(prof.selected_car_id))
+	# Выбранная машина (Y.3/R3.2); аренда спецсобытия (Z) заменяет её в серии.
+	var pcid := str(prof.selected_car_id)
+	if event_mode:
+		var loaner := str(prof.event_state.get("loanerId", ""))
+		if loaner != "" and CarCatalog.get_car(loaner).size() > 0:
+			pcid = loaner
+	var car_def: Dictionary = CarCatalog.get_car(pcid)
 	if not car_def.is_empty():
 		player.max_speed = float(car_def.get("maxSpeed", player.max_speed))
 		player.base_accel = float(car_def.get("baseAccel", player.base_accel))

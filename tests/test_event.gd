@@ -34,6 +34,9 @@ func _make(path: String) -> Array:
 	p.delete_save_files()
 	root.add_child(p)
 	p.load_now()
+	# Детерминизм (spec-006 M2): фиксируем серию special_03 — награда ka_ebb
+	# (= CarCatalog.EVENT_CAR_ID) в любом календарном дне.
+	p.event_pinned = "special_03"
 	var ev := load("res://scripts/event_service.gd").new(p) as EventService
 	return [p, ev]
 
@@ -60,9 +63,9 @@ func test_instance_and_states() -> bool:
 	p.event_state = p._default_event_state()
 	var now := p.now()
 	var inst: Dictionary = ev.ensure_instance(now)
-	ok = ok and str(inst.get("eventId", "")) == EventService.EVENT_ID
+	ok = ok and str(inst.get("eventId", "")) == "special_03"
 	ok = ok and int(inst.get("configVersion", -1)) == EventService.CONFIG_VERSION
-	ok = ok and str(inst.get("selectedFamily", "")) == EventService.FAMILY
+	ok = ok and str(inst.get("selectedFamily", "")) == str(SpecialEvents.by_id("special_03").get("family", ""))
 	ok = ok and int(inst.get("closesAtUtc", 0)) == now + EventService.DURATION_S
 	ok = ok and str(inst.get("contentHash", "")) != ""
 	ok = ok and str(inst.get("recoveryPolicy", "")) == EventService.RECOVERY_POLICY

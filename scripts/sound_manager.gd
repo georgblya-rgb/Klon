@@ -285,7 +285,11 @@ func _gen_siren() -> PackedByteArray:
 # --- SFX одноразовые (16.2) -------------------------------------------------
 
 func _play_pcm(pcm: PackedByteArray, vol_db: float = 0.0, pitch: float = 1.0) -> void:
+	if _pool.is_empty():
+		return  # вызов до _ready
 	var p := _pool[_pool_i]
+	if p == null:
+		return
 	_pool_i = (_pool_i + 1) % _pool.size()
 	p.stream = _stream_from_pcm(pcm, false)
 	p.volume_db = vol_db
@@ -413,6 +417,8 @@ func _set_loop(key: String, vol_db: float, pitch: float) -> void:
 # --- Музыка (16.1): процедурные лупы + джинглы победы/поражения --------------
 
 func play_music(kind: String) -> void:
+	if _music == null:
+		return  # вызов до _ready
 	if _cur_music == kind and _music.playing:
 		return
 	_cur_music = kind

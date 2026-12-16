@@ -47,6 +47,9 @@ func _wait_racing(race: Node) -> bool:
 
 func _init() -> void:
 	var all_ok := true
+	# Автолоады и их _ready (Sound) регистрируются после первого кадра
+	# в --script mode — спавн гонки только после этого.
+	await _frames(2)
 	print("=== spec-006 M5: режимы ===")
 
 	# --- Дрифт ---

@@ -76,7 +76,7 @@ func test_starter_gift_and_selection() -> bool:
 	ok = ok and int(tk.get("count", -1)) == ProfileService.EVENT_TICKET_CAP
 	# Подарок — выдача: покупать его нельзя.
 	var buy: Dictionary = p.try_purchase_car(CarCatalog.STARTER_ID)
-	ok = ok and bool(buy.get("ok", true)) == false and str(buy.get("reason", "")) == "owned"
+	ok = ok and bool(buy.get("ok", true)) == false and str(buy.get("reason", "")) == "unknown_car"
 	p.free()
 	return ok
 

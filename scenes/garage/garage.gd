@@ -220,9 +220,10 @@ func _build_ui() -> void:
 		sb.pressed.connect(_on_slot.bind(idx))
 		slot_row.add_child(sb)
 		_slot_btns.append(sb)
-	var vis_row := HBoxContainer.new()
+	var vis_row := HFlowContainer.new()
 	vis_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vis_row.add_theme_constant_override("separation", 6)
+	vis_row.add_theme_constant_override("h_separation", 6)
+	vis_row.add_theme_constant_override("v_separation", 6)
 	tune_col.add_child(vis_row)
 	for hex: String in Tuning.COLORS:
 		var cb := Button.new()
@@ -312,6 +313,22 @@ func _build_bottom_bar() -> void:
 	ta_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ta_btn.pressed.connect(_on_timeattack_race)
 	bar.add_child(ta_btn)
+
+	var sprint_btn := Button.new()
+	sprint_btn.text = "СПРИНТ"
+	sprint_btn.focus_mode = Control.FOCUS_NONE
+	sprint_btn.add_theme_font_size_override("font_size", 22)
+	sprint_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sprint_btn.pressed.connect(_on_sprint_race)
+	bar.add_child(sprint_btn)
+
+	var circ_btn := Button.new()
+	circ_btn.text = "ЦИРКУЛЯРНАЯ"
+	circ_btn.focus_mode = Control.FOCUS_NONE
+	circ_btn.add_theme_font_size_override("font_size", 22)
+	circ_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	circ_btn.pressed.connect(_on_circular_race)
+	bar.add_child(circ_btn)
 
 	_career_btn = Button.new()
 	_career_btn.text = "КАРЬЕРА · СОБЫТИЕ 1/50"
@@ -897,6 +914,24 @@ func _on_timeattack_race() -> void:
 		events.cancel_attempt(Profile.now())
 	Profile.pending_career_idx = -1
 	Profile.pending_mode = "timeattack"
+	get_tree().change_scene_to_file(RACE_SCENE)
+
+
+func _on_sprint_race() -> void:
+	# Спринт (Часть8.4): точечный заезд на1 круг,3 соперника.
+	if str(Profile.event_state.get("pendingAttempt", "")) != "":
+		events.cancel_attempt(Profile.now())
+	Profile.pending_career_idx = -1
+	Profile.pending_mode = "sprint"
+	get_tree().change_scene_to_file(RACE_SCENE)
+
+
+func _on_circular_race() -> void:
+	# Циркулярная (Часть8.5):3 круга,4 соперника.
+	if str(Profile.event_state.get("pendingAttempt", "")) != "":
+		events.cancel_attempt(Profile.now())
+	Profile.pending_career_idx = -1
+	Profile.pending_mode = "circular"
 	get_tree().change_scene_to_file(RACE_SCENE)
 
 

@@ -25,6 +25,10 @@ var prof: ProfileService
 var player: PlayerCar
 var rivals: Array[AiCar] = []
 var traffic: Array[AiCar] = []
+## Параметры режима (Часть8): круги/соперники зависят от _mode —
+## спринт:1 круг, кольцо:4 соперника; дефолт (быстрая) — константы.
+var _laps: int = LAPS
+var _rival_count: int = RIVAL_COUNT
 var cam: ChaseCam
 var hud: RaceHud
 
@@ -34,7 +38,7 @@ var _best_lap_ms: int = 0
 var _countdown_s: float = 0.0
 var _cd_shown := -2  # последняя показанная цифра отсчёта (для бипов)
 var _snd: Variant = null  # автолоад Sound (строковый поиск — без compile-зависимости)
-var _mode := "quick"  # quick|drift|timeattack (Часть8)
+var _mode := "quick"  # quick|drift|timeattack|sprint|circular (Часть8)
 var _solo := false  # режим без соперников/трафика
 var _drift_score := 0.0
 var _drift_mult := 1
@@ -75,8 +79,14 @@ func _ready() -> void:
 	prof.pending_career_idx = -1
 	_mode = str(prof.pending_mode)
 	prof.pending_mode = "quick"
-	if _mode != "drift" and _mode != "timeattack":
+	if _mode != "drift" and _mode != "timeattack" and _mode != "sprint" and _mode != "circular":
 		_mode = "quick"
+	# Параметры режимов (Часть8): спринт — точечный заезд на1 круг,
+	# циркулярная —3 круга и4 соперника (8.4/8.5).
+	if _mode == "sprint":
+		_laps = 1
+	elif _mode == "circular":
+		_rival_count = 4
 	_solo = _mode == "drift" or _mode == "timeattack"
 	if career_idx >= 0:
 		var cev: Dictionary = CareerService.event_at(career_idx)
@@ -225,15 +235,18 @@ func _spawn_cars() -> void:
 		Color(0.85, 0.18, 0.22),
 		Color(0.95, 0.65, 0.12),
 		Color(0.2, 0.75, 0.6),
+		Color(0.6, 0.35, 0.9),
 	]
-	var rival_lanes: Array[float] = [0.0, 2.4, -2.4]
-	var rival_speeds: Array[float] = [38.0, 40.0, 41.5]
+	var rival_lanes: Array[float] = [0.0, 2.4, -2.4, 4.4]
+	var rival_speeds: Array[float] = [38.0, 40.0, 41.5, 39.5]
 	var n := track.sample_count()
-	for i in (0 if _solo else RIVAL_COUNT):
+	for i in (0 if _solo else _rival_count):
 		var car := AiCar.new()
 		car.name = "Rival%d" % i
 		add_child(car)
 		car.setup_ai(track, "rival%d" % i, rival_paints[i], AiCar.Role.RIVAL, rival_speeds[i], rival_lanes[i])
+		# Rubber-band (Часть6): соперники держат дистанцию к игроку.
+		car.rubber_anchor = player
 		var idx: int = (n - 6 - i * 5) % n
 		var rg: Dictionary = track.grid_transform(idx, rival_lanes[i])
 		car.reset_for_grid(rg["pos"], rg["yaw"], int(rg["idx"]))
@@ -324,7 +337,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _check_finish() -> void:
-	if player.lap >= LAPS and not player.finished_flag:
+	if player.lap >= _laps and not player.finished_flag:
 		player.mark_finished()
 
 
@@ -377,8 +390,8 @@ func _on_player_finished() -> void:
 		reward = prof.grant_race_rewards(_rank, _best_lap_ms)
 	var headline := ""
 	if _mode == "timeattack":
-		headline = "ВРЕМЯ НА КУГ · кругов %d" % LAPS
-	hud.show_result(_rank, RIVAL_COUNT + 1, time_ms, _best_lap_ms, reward, headline)
+		headline = "ВРЕМЯ НА КУГ · кругов %d" % _laps
+	hud.show_result(_rank, _rival_count + 1, time_ms, _best_lap_ms, reward, headline)
 	hud.set_energy(prof.energy, prof.ENERGY_CAP, prof.seconds_to_next())
 
 
@@ -396,7 +409,7 @@ func _on_player_lap(lap: int) -> void:
 			_ghost_best = _ghost_rec.duplicate()
 		_ghost_rec = []
 		_respawn_ghost()
-	if lap >= LAPS:
+	if lap >= _laps:
 		player.mark_finished()
 
 
@@ -484,13 +497,13 @@ func _finish_drift() -> void:
 func _ta_tick(_dt: float) -> void:
 	# Запись траектории для призрака + строка состояния круга (Часть8).
 	_ghost_rec.append(player.global_transform)
-	var lap_no := clampi(player.lap + 1, 1, LAPS)
+	var lap_no := clampi(player.lap + 1, 1, _laps)
 	var cur_ms := int((race_time_s - _lap_started_s) * 1000.0)
 	var show_best := _best_lap_ms
 	if show_best <= 0:
 		show_best = int(prof.best_lap_ms)
 	hud.status_label.text = "КРУГ %d/%d · %s · лучший: %s" % [
-		lap_no, LAPS, _fmt_lap(cur_ms), _fmt_lap(show_best),
+		lap_no, _laps, _fmt_lap(cur_ms), _fmt_lap(show_best),
 	]
 	if _ghost != null and _ghost_best.size() > 0:
 		var gi := clampi(int((race_time_s - _lap_started_s) * 60.0), 0, _ghost_best.size() - 1)
@@ -546,8 +559,8 @@ func _update_hud(dt: float) -> void:
 		_hud_tick = 0.2
 		var info: Dictionary = track.next_sector_info(player.sample_idx)
 		hud.set_sector(int(info["sector"]), str(info["turn"]))
-		hud.set_lap(player.lap + 1, LAPS)
-		hud.set_place(_rank, RIVAL_COUNT + 1)
+		hud.set_lap(player.lap + 1, _laps)
+		hud.set_place(_rank, _rival_count + 1)
 		hud.set_time_ms(int(race_time_s * 1000.0))
 
 	_energy_tick -= dt
@@ -656,7 +669,7 @@ func debug_finish_race() -> void:
 		_set_cars_held(false)
 	if phase != Phase.RACING:
 		return
-	player.lap = LAPS
+	player.lap = _laps
 	_check_finish()
 
 
